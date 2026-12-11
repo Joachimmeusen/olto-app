@@ -145,6 +145,7 @@
     if (t.closest("button,.btn,.row,a,.circ")) soon();
   });
 
+  window.__go = function (k) { stack.push(k); render(k); };
   addEventListener("load", function () { if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(function () {}); });
   var seen = false; try { seen = sessionStorage.getItem("olto-seen") === "1"; } catch (e) {}
   var first = seen ? "home" : "open"; stack = [first]; history.replaceState({}, ""); history.pushState({}, ""); render(first);
