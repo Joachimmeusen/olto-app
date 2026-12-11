@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Olto</title>
+<meta name="theme-color" content="#faf7f2">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Olto"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/ds.css">
+<style>@font-face{font-family:"Urbanist";font-weight:400 700;font-style:normal;font-display:swap;src:url(fonts/urbanist.woff2) format("woff2")}</style>
+
+<style>
+.v1{--font-d:"Urbanist",system-ui,sans-serif;--font-t:"Urbanist",system-ui,sans-serif;font-family:var(--font-t)}
+.v1 .t-display{font-weight:var(--tw,600)}
+.v1 .t-h1{font-weight:var(--tw,600)}
+.v1 .t-h2{font-weight:var(--tw,600)}
+.v1 .plan b{font-weight:var(--tw,600)}
+.v1 .av{font-weight:var(--tw,600)}
+.v1 .nav-i{font-size:11.5px}
+.v1 .nav-brand{font-weight:var(--tw,600)}
+.v1 h1{font-weight:var(--tw,600)}
+.v1 h2{font-weight:var(--tw,600)}
+.v1 .rule-list b{font-weight:var(--tw,600)}
+.v1 .dev figcaption b{font-weight:var(--tw,600)}
+.v1 .stat b{font-weight:var(--tw,600)}
+.v1 .numpick i{font-weight:var(--tw,600)}
+.v1 .chat-time{font-size:11.5px}
+.v1 .land-sec>h2{font-weight:var(--tw,600)}
+.v1 .how .n{font-weight:var(--tw,600)}
+.v1 .step .n{font-weight:var(--tw,600)}
+.v1 .mqw-sheet h1{font-weight:var(--tw,600)}
+.v1 .feat span{font-size:11.5px}
+.v1 .mqw .more{font-size:11.5px}
+.v1 .pl small{font-size:11.5px}
+.v1 .pl .p{font-weight:var(--tw,600)}
+.v1 .tagy{font-weight:700;font-size:11.5px}
+.v1 .mqw .fine{font-size:11.5px}
+.v1 .mqm h3{font-weight:var(--tw,600)}
+.v1 .fn-top{font-weight:var(--tw,600)}
+.v1 .fn-hero .dur{font-size:11.5px}
+.v1 .fn-card h1{font-weight:var(--tw,600)}
+.v1 .fn-card .fine{font-size:11.5px}
+.v1 .rd-hero .play{font-size:11.5px}
+.v1 .rd-macros .mhead b{font-weight:var(--tw,600)}
+.v1 .rd-macros .mhead span{font-size:11.5px}
+.v1 .rd-macros .mhead a{font-size:11.5px}
+.v1 .mrow small{font-size:11.5px}
+.v1 .mrow b{font-weight:var(--tw,600)}
+.v1 .rd-tool{font-size:11.5px}
+.v1 .rd .sec{font-weight:var(--tw,600)}
+.v1 .rd-info h1{font-weight:var(--tw,600)}
+.v1 .sh{font-weight:var(--tw,600)}
+.v1 .cat i{font-weight:var(--tw,600)}
+.v1 .hero-empty h2{font-weight:var(--tw,600)}
+.v1 .mth div::before{font-weight:var(--tw,600)}
+.v1 .nut .lockcta b{font-weight:var(--tw,600)}
+.v1 .port b{font-weight:var(--tw,600)}
+.v1 .days span{font-size:11.5px}
+.v1 .days span b{font-weight:var(--tw,600)}
+.v1 .ai-load h2{font-weight:var(--tw,600)}
+.v1 .vid .mid .sk{font-size:11.5px}
+.v1 .vid .cap{font-weight:var(--tw,600)}
+.v1 .rate-lbl{font-weight:var(--tw,600)}
+.v1 .avg .n{font-weight:var(--tw,600)}
+.v1 .ck-step{font-weight:var(--tw,600)}
+.v1 .ck-timer .t{font-weight:var(--tw,600)}
+.v1 .ck-mini b{font-weight:var(--tw,600)}
+.v1 .ck-alert h1{font-weight:var(--tw,600)}
+.v1 .allst .n{font-weight:var(--tw,600)}
+.v1 .allst .row.cur .body b{font-weight:700}
+.v1 .ck-done h1{font-weight:var(--tw,600)}
+.v1 .wk-l{font-weight:var(--tw,600)}
+.v1 .pm small{font-size:11.5px}
+.v1 .dayh{font-weight:var(--tw,600)}
+.v1 .sendbar .body b{font-weight:var(--tw,600)}
+.v1 .mini small{font-size:11.5px}
+.v1 .pcol h4 b{font-weight:var(--tw,600)}
+.v1 .idc b{font-weight:var(--tw,600)}
+.v1 .gop b{font-weight:var(--tw,600)}
+.v1 .usage .body b{font-weight:var(--tw,600)}
+.v1 .warn b{font-weight:var(--tw,600)}
+.v1 .plc b{font-weight:var(--tw,600)}
+.v1 .bnr b{font-weight:700}
+.v1 .offer h2{font-weight:var(--tw,600)}
+.v1 .sys h1{font-weight:var(--tw,600)}
+.v1 .ms{font-weight:var(--tw,600)}
+.v1 .mlogo{font-weight:var(--tw,600)}
+.v1 .mc h2{font-weight:var(--tw,600)}
+.v1 .mf{font-size:11.5px}
+.v1 .mrc span{font-size:11.5px}
+.v1 .rr.t{font-weight:700}
+.v1 .mwarn b{font-weight:700}
+.v1 .lt b{font-weight:var(--tw,600)}
+.v1 .lg{font-weight:var(--tw,600)}
+.v1 .lpt h1{font-weight:var(--tw,600)}
+.v1 .lps h2{font-weight:var(--tw,600)}
+.v1 .ckb b{font-weight:var(--tw,600)}
+.v1 .lgl h1{font-weight:var(--tw,600)}
+.v1 .sht h1{font-weight:var(--tw,600)}
+.v1 .ogt{font-weight:var(--tw,600)}
+.v1 .ogt h2{font-weight:var(--tw,600)}
+.v1 .og.sq b{font-weight:var(--tw,600)}
+.v1 .adt h1{font-weight:var(--tw,600)}
+.v1 .th{font-size:11.5px}
+.v1 .pill{font-size:11.5px}
+.v1 .nm2{font-weight:var(--tw,600)}
+.v1 .kpi b{font-weight:var(--tw,600)}
+.v1 .adc h1{font-weight:var(--tw,600)}
+.v1 .tn small{font-size:11.5px}
+.v1 .tn b{font-weight:var(--tw,600)}
+.v1 .nd small{font-size:11.5px}
+.v1 .el{font-size:11.5px}
+.v1 .zn b{font-weight:var(--tw,600)}
+.v1 .okt{font-size:11.5px}
+.v1 .sz i{font-weight:700;font-size:11.5px}
+.v1 .inf-foot{font-weight:var(--tw,600)}
+.v1 .rt2{font-size:11.5px}
+.v1 .fact span{font-size:11.5px}
+.v1 .fact b{font-weight:var(--tw,600)}
+.v1 .nutline b{font-weight:var(--tw,600)}
+.v1 .ns-h span{font-size:11.5px}
+.v1 .ns-apps{font-size:11.5px}
+.v1 .ns-apps i{font-weight:var(--tw,600)}
+.v1 .votes{font-weight:var(--tw,600)}
+.v1 .mf h4{font-weight:var(--tw,600)}
+.v1 .cathero b{font-weight:var(--tw,600)}
+.v1 .hunl b{font-weight:var(--tw,600)}
+.v1 .by i{font-weight:var(--tw,600);font-size:11.5px}
+.v1 .stk b{font-weight:var(--tw,600)}
+.v1 .go>b{font-weight:var(--tw,600)}
+.v1 .stp h4{font-weight:var(--tw,600)}
+.v1 .unl h3,.v1 .npop h3{font-weight:var(--tw,600)}
+.v1 .liked h3{font-weight:var(--tw,600)}
+.v1 .liked h4{font-weight:var(--tw,600)}
+.v1 .meta2 .by i{font-size:11.5px}
+.v1 .cookc b{font-weight:var(--tw,600)}
+.v1 .kpi span{font-size:11.5px}
+.v1 .kpi b{font-weight:var(--tw,600)}
+.v1 .nuth{font-weight:var(--tw,600)}
+.v1 .promo h3{font-weight:var(--tw,600)}
+.v1 .tm small{font-size:11.5px}
+.v1 .tm b{font-weight:var(--tw,600)}
+.v1 .adds b{font-weight:var(--tw,600)}
+.v1 .daynut b{font-weight:var(--tw,600)}
+.v1 .qmeal>b{font-weight:var(--tw,600)}
+.v1 .qpref b{font-weight:var(--tw,600)}
+.v1 .qend b{font-weight:var(--tw,600)}
+.v1 .qcal .mh b{font-weight:var(--tw,600)}
+.v1 .wkhead h2{font-weight:var(--tw,600)}
+.v1 .dk.row-dk b{font-weight:var(--tw,600)}
+.v1 .dg-read b{font-weight:var(--tw,600)}
+.v1 .dg-add>span:last-child,.v1 .dg-pick>span:last-child{font-size:11.5px}
+.v1 .stepper.big b{font-weight:var(--tw,600)}
+.v1 .dg-done b{font-weight:var(--tw,600)}
+.v1 .dw-sum b{font-weight:var(--tw,600)}
+.v1 .dw-day b{font-size:11.5px}
+.v1 .dw-day em{font-size:11.5px}
+.v1 .dw-goal span{font-size:11.5px}
+.v1 .v5-r.h i{font-weight:700}
+.v1 .wk-r>span{font-weight:var(--tw,600)}
+.v1 .wk-r small{font-size:11.5px}
+.v1 .mrv small{font-size:11.5px}
+.v1 .su-top .su-logo{font-weight:var(--tw,600)}
+.v1 .su-plan .su-price{font-weight:var(--tw,600)}
+.v1 .su-plan small{font-size:11.5px}
+.v1 .su-tab{font-weight:700;font-size:11.5px}
+.v1 .su-save{font-weight:700;font-size:11.5px}
+.v1 .sfh b{font-weight:var(--tw,600)}
+.v1 .sf-by{font-size:11.5px}
+.v1 .o-content h1{font-weight:var(--tw,600)}
+.v1 h1{font-weight:var(--tw,600);letter-spacing:-.015em}
+.v1 .sys .big{background:none!important;width:auto;height:auto}.v1 .sys .big .ico{width:40px;height:40px}
+.v1 .st i{background:none;width:auto;height:auto;place-items:start}.v1 .st i .ico{width:30px;height:30px}
+.v1 .fact i{background:none!important;width:22px;height:22px}.v1 .fact i .ico{width:22px;height:22px}
+.v1 .empty .big{background:none!important;width:auto;height:auto}.v1 .empty .big .ico{width:40px;height:40px}
+.v1 .cookc>i{background:none;width:30px}.v1 .cookc>i .ico{width:28px;height:28px}
+.v1 .cpick .lead{background:none}.v1 .by i{display:none}
+.v1 .ob-fill{width:150px;justify-self:center}
+.v1 .hunl b,.v1 .qpref b,.v1 .og.sq b{font-weight:700}
+.v1 .unl{justify-items:start;text-align:start;border-radius:28px;padding:22px 20px 20px;gap:14px}
+.v1 .unl .big-l{background:none;width:auto;height:auto;border-radius:0}.v1 .unl .big-l .ico{width:44px;height:44px;stroke-width:1.6;--tint:rgba(255,255,255,.65);--ts:rgba(255,255,255,.65)}
+.v1 .unl h3{font-size:25px;line-height:1.05}.v1 .unl h3 em{display:block;font-style:normal;font-weight:500;font-size:19px;margin-top:3px}
+.v1 .unl ul{font-weight:700;font-size:13px;justify-self:start}
+.v1 .unl li .ico,.v1 .promo li .ico{width:22px;height:22px;stroke-width:3;background:#fff;color:var(--ink);border-radius:50%;padding:4px;--tint:none}
+.v1 .unl .btn{justify-self:stretch}
+.v1 .promo .ph3{display:flex;justify-content:center;align-items:center;gap:0;padding:8px 0}
+.v1 .promo .ph3 .photo{flex:none;width:35%;aspect-ratio:1;border-radius:18px;box-shadow:0 16px 28px -16px rgba(60,10,40,.6);transform:rotate(-4deg)}
+.v1 .promo .ph3 .photo:last-child{transform:rotate(4deg)}
+.v1 .promo .ph3 .photo:nth-child(2){width:46%;margin:0 -8%;z-index:2;transform:none;box-shadow:0 20px 34px -14px rgba(60,10,40,.7)}
+.rb-grid{display:flex;flex-wrap:wrap;gap:20px;justify-content:center;align-items:flex-start}
+.rb{background:#fff;border-radius:24px;padding:16px;display:grid;gap:10px;justify-items:center;max-width:100%}
+.rb h3{justify-self:start;display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;max-width:480px}.rb h3 span{color:var(--soft)}.rb h3 em{font-style:normal;font-size:11.5px}
+.rb>p{font-size:13px;color:var(--soft);justify-self:start;max-width:56ch}
+.rb-pair{display:flex;gap:12px;align-items:flex-start}.rb figure{display:grid;gap:6px;justify-items:center}.rb figcaption{font-size:13px;font-weight:700;color:var(--soft)}
+.rb .stage{--s:.6}.rb figure.v1>figcaption{color:var(--ink)}
+.rb.same{outline:3px solid #2f6bff}.rb h3 em.same{background:#e3ecff;color:#1d4ed8;border-radius:99px;padding:2px 10px;font-weight:700}
+.rb.ok{outline:3px solid var(--green)}
+.v1 .tile,.rb .tile{display:grid;place-items:center;flex:none}
+.v1 .wm{display:block;flex:none}
+.hide-same .rb.same{display:none}.hide-same section:not(:has(.rb:not(.same))){display:none}
+.rb-tabs{display:flex;flex-wrap:wrap;gap:8px}.rb-tabs a{background:#fff;border-radius:99px;padding:8px 14px;font-size:13px;font-weight:700;color:var(--ink);text-decoration:none}
+.rb-tabs a.on{background:var(--ink);color:#fff}.rb-tabs small{font-weight:500;opacity:.65;margin-left:6px}
+.gal[data-size=desktop] .rb .stage{--s:.4}.rb-pair.wide{flex-wrap:wrap;justify-content:center}
+@media (max-width:620px){.gal[data-size=desktop] .rb .stage{--s:.26}}
+.heavy .v1{--tw:700}
+.rb-w{position:sticky;top:8px;z-index:20;justify-self:center;margin-inline:auto;width:max-content;max-width:100%;flex-wrap:wrap;display:flex;gap:8px;align-items:center;background:#fff;border-radius:99px;padding:6px 6px 6px 14px;box-shadow:var(--e2);font-size:13px;font-weight:700}
+@media (max-width:620px){.rb{padding:10px}.rb .stage{--s:.4}.rb-pair{gap:8px}}
+</style>
+<style>*{-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#faf7f2;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#view{position:relative;width:100%;max-width:430px;height:100vh;height:100dvh;margin:0 auto;overflow:hidden}
+.scr{position:absolute;inset:0;width:100%;height:100%;border-radius:0!important;box-shadow:none!important;animation:scrin .16s ease-out}
+@keyframes scrin{from{opacity:.4}to{opacity:1}}
+.scr>.sb{flex:none;height:max(env(safe-area-inset-top,0px),12px)}
+.scr .nav{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.scr [class*=sheet]{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+.scr .main{-webkit-overflow-scrolling:touch}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px);background:#1a1612;color:#fff;font:700 14px/1.3 Urbanist,system-ui,sans-serif;padding:11px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;max-width:86vw;text-align:center;z-index:99}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(min-width:500px){html,body{background:#e8e2d6}#view{height:min(100dvh,880px);margin:max(0px,calc((100dvh - 880px)/2)) auto;border-radius:32px;box-shadow:0 20px 60px -20px rgba(26,22,18,.4)}}
+</style>
+</head><body class="v1">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-home" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M4 11l8-7 8 7v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5z"/><path d="M10 21v-5h4v5"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect style="fill:var(--tint,none)" x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></symbol><symbol id="i-cart" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M6.5 7H20l-2 8H8z"/><path d="M3 4h2.5L6 7M8 15l-.5 2.5H18"/><circle cx="9" cy="20" r="1.2"/><circle cx="17" cy="20" r="1.2"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle style="fill:var(--tint,none)" cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol><symbol id="i-glass" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M7 11h10l-1 9.500H8z"/><path d="M5.500 3.500h13l-2 17h-9z"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><circle style="fill:var(--tint,none)" cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 3h5"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path style="fill:var(--th,none)" d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10C19.5 15.4 12 20 12 20z"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle style="fill:var(--ts,none)" cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle style="fill:var(--tint,none)" cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol><symbol id="i-chev-l" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol><symbol id="i-arr-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></symbol><symbol id="i-arr-dn" viewBox="0 0 24 24"><path d="M12 5v13M6 13l6 6 6-6"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle style="fill:var(--tint,none)" cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-flame" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.2 1 2 2 2.2C10.5 8.5 11 5.5 12 3z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle style="fill:var(--tint,none)" cx="15" cy="7" r="2"/><circle style="fill:var(--tint,none)" cx="9" cy="17" r="2"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect style="fill:var(--tint,none)" x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect style="fill:var(--tint,none)" x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M4.5 8l7.5 5.5L19.5 8"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M8 5.5v13l11-6.5z"/></symbol><symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol><symbol id="i-hat" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M7 20v-5.5A4.5 4.5 0 1 1 8.5 6a4 4 0 0 1 7 0A4.5 4.5 0 1 1 17 14.5V20z"/><path d="M7 17h10"/></symbol><symbol id="i-leaf" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14z"/><path d="M5 19l7-7"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 3L8 18.5z"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M12 3.5c3 4 6 6.8 6 10.5a6 6 0 0 1-12 0c0-3.7 3-6.5 6-10.5z"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path style="fill:var(--tint,none)" d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol><symbol id="i-gift" viewBox="0 0 24 24"><rect style="fill:var(--tint,none)" x="4" y="9" width="16" height="11" rx="2"/><path d="M3 9h18M12 9v11M12 9c-3 0-4.5-1-4.5-2.5S9 4 12 9zM12 9c3 0 4.5-1 4.5-2.5S15 4 12 9z"/></symbol></defs></svg>
+<div id="view" role="application" aria-label="Olto"></div><div id="toast" role="status" aria-live="polite"></div>
+<script src="screens.js"></script><script src="app.js"></script>
+</body></html>
