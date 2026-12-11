@@ -208,7 +208,7 @@ function paint(kind) {
     const el = document.createElement("div"); el.className = "frame gf scr"; el.innerHTML = html;
     const old = frame, dir = kind || (i < frameIdx ? "pop" : "push");
     if (!old) view.appendChild(el);
-    else if (dir === "tab" && $(".nav", old) && $(".nav", el)) { morphInto(old, html); const m = $(".main", old); if (m) m.scrollTop = 0; old.classList.add("reveal"); setTimeout(() => old.classList.remove("reveal"), 500); frameEntry = base; frameIdx = i; HOOKS(old, top); return; }
+    else if (dir === "tab" && $(".nav", old) && $(".nav", el)) { const same = frameEntry && frameEntry.v === base.v; morphInto(old, html); const m = $(".main", old); if (m) { if (same) m.scrollTo({ top: 0, behavior: "smooth" }); else m.scrollTop = 0; } if (!same) { old.classList.add("reveal"); setTimeout(() => old.classList.remove("reveal"), 500); } frameEntry = base; frameIdx = i; HOOKS(old, top); return; }
     else if (dir === "pop") { view.insertBefore(el, old); el.classList.add("in-pop"); old.classList.add("out-pop"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-pop"); }, 390); }
     else if (dir === "push") { view.appendChild(el); el.classList.add("in-push"); old.classList.add("under"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-push"); }, 390); }
     else { view.appendChild(el); el.classList.add("in-fade"); busy(320); setTimeout(() => { old.remove(); el.classList.remove("in-fade"); }, 310); }
@@ -225,13 +225,14 @@ function go(v, p, o) {
   o = o || {}; if (!V[v] && !SCREENS[v]) return soon();
   saveScroll();
   const e = { v, p }; let kind;
-  if (isSheet(v)) { stack.push(e); return paint(); }
+  if (isSheet(v)) { if (o.swap && isSheet(cur().v)) stack[stack.length - 1] = e; else stack.push(e); return paint(); }
   if (o.reset) { const bothTabs = NAV.indexOf(v) >= 0 && NAV.indexOf(baseOf().e.v) >= 0; stack = [e]; kind = bothTabs ? "tab" : "fade"; }
   else if (o.replace) { stack[stack.length - 1] = e; kind = "fade"; }
   else { if (SKEL[v] && !o.keep) { e.loading = true; e.ms = 380; } stack.push(e); kind = o.fade ? "fade" : "push"; }
   paint(kind);
 }
-function back() { if (stack.length > 1) { const was = cur(); stack.pop(); paint(isSheet(was.v) ? undefined : "pop"); } }
+const isAuto = e => /^ob\d+$/.test(e.v) && OB[+e.v.slice(2)] === "Creating your profile";
+function back() { if (stack.length > 1) { const was = cur(); stack.pop(); while (stack.length > 1 && isAuto(cur())) stack.pop(); paint(isSheet(was.v) ? undefined : "pop"); } }
 function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; paint("pop"); }
 function refresh() { paint(); }
 function closeSheets() { while (stack.length > 1 && isSheet(cur().v)) stack.pop(); paint(); }
@@ -301,7 +302,7 @@ const GLOBAL = [["[aria-label=Close]", null, "<"], ["[aria-label=Back]", null, "
 const match = (n, r) => n.matches(r[0]) && (!r[1] || n.textContent.trim().indexOf(r[1]) === 0);
 function staticClick(t) {
   const top = cur(), sheetOpen = $(".scrim");
-  if (top.v.indexOf("ob") === 0 && /^ob\d+$/.test(top.v)) return obClick(t, top);
+  if (top.v.indexOf("ob") === 0 && /^ob\d+$/.test(top.v)) { obClick(t, top); return obSave(top); }
   for (let n = t; n && n !== view; n = n.parentElement) for (const L of [RULES[top.v] || [], GLOBAL]) for (const r of L) if (match(n, r)) return run(r[2], n);
   const b = t.closest(".btn,.row"); if (sheetOpen && b) return back();
   if (t.closest("button,.btn,.row,a,.circ")) soon();
@@ -487,7 +488,8 @@ V["s:plan-add"] = p => {
 ACT.padd = n => { if (n.dataset.d) UI.padd.d = n.dataset.d; if (n.dataset.m) UI.padd.m = n.dataset.m; refresh(); };
 ACT.paddgo = () => { const s = UI.padd, d = pdate(s.d); (S.plan[s.d] = S.plan[s.d] || {})[s.m] = s.id; save(); back(); toast("Added to " + DOWL[dow(d)] + " " + s.m.toLowerCase(), { label: "Open Planner", fn: () => { UI.pday = s.d; go("planner", {}, { reset: true }); } }); };
 V["s:list-add"] = p => {
-  const r = RID[p.id], ings = ingList(r), off = UI.lOff || (UI.lOff = {});
+  if (UI.lFor !== p.id) { UI.lFor = p.id; UI.lOff = {}; }
+  const r = RID[p.id], ings = ingList(r), off = UI.lOff;
   const rows = ings.map((g, i) => '<div class="row" style="min-height:48px" data-a="ltog" data-i="' + i + '"><span class="check' + (off[i] ? "" : " on") + '">' + (off[i] ? "" : ico("check", "sm")) + '</span><div class="body"><b style="font-weight:500">' + esc(g.name) + '</b></div><span class="val">' + qty(g, r.id) + "</span></div>").join("");
   const n = ings.filter((_, i) => !off[i]).length;
   return sheet("Add to Smart list", '<p class="t-small" style="margin-top:-8px">For ' + serv(r.id) + " servings. Quantities merge with what is already on your list.</p><div class=\"list\">" + rows + "</div>", '<button class="btn btn-primary l block" data-a="laddgo" data-id="' + r.id + '">' + ico("cart", "sm") + "Add " + n + " ingredient" + (n === 1 ? "" : "s") + "</button>");
@@ -521,7 +523,7 @@ V["s:ai"] = p => {
   return sheet("Adapt with AI", '<p class="t-small" style="margin-top:-8px">Tell us what to change. We keep the dish, adjust the rest.</p><div class="aiq">' + AIQ.map((q, i) => '<span class="' + (sel.q.indexOf(i) >= 0 ? "on" : "") + '" data-a="aiq" data-i="' + i + '">' + ico(q[0]) + q[1] + "</span>").join("") + '</div><div class="field"><label for="aitxt">Or describe it</label><textarea id="aitxt" class="input" rows="3" placeholder="e.g. no cream, I have coconut milk">' + esc(sel.t) + "</textarea></div>", btn("Adapt this recipe", "btn-primary", "spark", "aigo"), true);
 };
 ACT.aiq = n => { const s = UI.aiSel, i = +n.dataset.i, k = s.q.indexOf(i); s.t = ($("#aitxt") || {}).value || s.t; k < 0 ? s.q.push(i) : s.q.splice(k, 1); refresh(); };
-ACT.aigo = () => { const s = UI.aiSel; s.t = ($("#aitxt") || {}).value || ""; if (!s.q.length && !s.t.trim()) return toast("Pick a change or describe it"); stack.pop(); go("s:ai-load", { id: s.id }); };
+ACT.aigo = () => { const s = UI.aiSel; s.t = ($("#aitxt") || {}).value || ""; if (!s.q.length && !s.t.trim()) return toast("Pick a change or describe it"); go("s:ai-load", { id: s.id }, { swap: true }); };
 V["s:ai-load"] = p => sheet("Adapt with AI", '<div class="ai-load">' + DATA.fill + '<h2>Adapting your recipe…</h2><div class="pr"><i></i></div><div class="ai-steps"><div class="done">' + ico("check", "sm") + 'Reading the recipe</div><div class="done">' + ico("check", "sm") + "Choosing the swaps</div><div>" + ico("spark", "sm") + "Recalculating nutrition</div></div></div>", '<button class="btn btn-ghost block" data-a="back">Cancel</button>', true);
 HOOK["s:ai-load"] = (el, p) => { timers.push(setTimeout(() => { const res = aiAdapt(RID[p.id], UI.aiSel); stack.pop(); go("ai-result", res); }, 2300)); };
 function aiAdapt(r, sel) {
@@ -612,7 +614,7 @@ ACT.meal = (n, e) => { e.stopPropagation(); go("s:pl-meal", { d: n.dataset.d, s:
 
 const slotOk = (r, s) => s === "Breakfast" ? r.meal === "Breakfast" : s === "Snack" ? r.meal === "Snacks" || r.meal === "Dessert" : r.meal === "Dinner" || r.meal === "Lunch";
 V["s:pl-type"] = p => { const k = p.d, pl = S.plan[k] || {}; return sheet("Add a meal", '<div class="list">' + SLOTS.map(s => '<div class="row" data-a="pltype" data-d="' + k + '" data-s="' + s + '"><div class="body"><b>' + s + "</b>" + (pl[s] != null ? '<span class="val">1 recipe planned</span>' : "") + "</div>" + ico("chev-r", "sm") + "</div>").join("") + "</div>"); };
-ACT.pltype = n => { stack.pop(); go("s:pl-pick", { d: n.dataset.d, s: n.dataset.s }); UI.pk = { tab: "Saved", q: "" }; };
+ACT.pltype = n => { UI.pk = { tab: "Saved", q: "" }; go("s:pl-pick", { d: n.dataset.d, s: n.dataset.s }, { swap: true }); };
 function pickList() {
   const pk = UI.pk || (UI.pk = { tab: "Saved", q: "" }), s = cur().p.s; let list = pk.tab === "Saved" ? Object.keys(S.saved).map(i => RID[i]) : RECIPES;
   if (pk.q) list = list.filter(r => (r.name + r.tags.join(" ")).toLowerCase().indexOf(pk.q.toLowerCase()) >= 0);
@@ -630,10 +632,10 @@ V["s:pl-meal"] = p => { const r = RID[S.plan[p.d][p.s]];
 ACT.mvopen = n => { const id = S.plan[n.dataset.d][n.dataset.s]; stack.pop(); go("recipe", { id, tab: "ing" }); };
 ACT.mvrm = n => { delete S.plan[n.dataset.d][n.dataset.s]; save(); back(); toast("Removed from Planner"); refresh(); };
 ACT.mvsim = n => { const id = S.plan[n.dataset.d][n.dataset.s], r = RID[id], alts = RECIPES.filter(x => x.id !== id && slotOk(x, n.dataset.s) && (x.cat === r.cat || x.tags.some(t => r.tags.indexOf(t) >= 0))); const pick = alts[Math.floor(Math.random() * alts.length)] || r; S.plan[n.dataset.d][n.dataset.s] = pick.id; save(); back(); toast("Swapped for " + pick.name); refresh(); };
-ACT.mvday = n => { stack.pop(); go("s:pl-moveday", { d: n.dataset.d, s: n.dataset.s }); };
+ACT.mvday = n => go("s:pl-moveday", { d: n.dataset.d, s: n.dataset.s }, { swap: true });
 V["s:pl-moveday"] = p => { const m = monday(pdate(p.d)); return sheet("Move to", '<div class="fgroup"><div class="days">' + weekDates(m).map(k => '<span class="' + (k === p.d ? "on" : "") + '" data-a="mvdaygo" data-d="' + k + '">' + DOW[dow(pdate(k))] + "<b>" + pdate(k).getDate() + "</b></span>").join("") + "</div></div>"); };
 ACT.mvdaygo = n => { const p = cur().p, id = S.plan[p.d][p.s]; delete S.plan[p.d][p.s]; (S.plan[n.dataset.d] = S.plan[n.dataset.d] || {})[p.s] = id; UI.pday = n.dataset.d; save(); back(); toast("Moved"); refresh(); };
-ACT.mvslot = n => { stack.pop(); go("s:pl-moveslot", { d: n.dataset.d, s: n.dataset.s }); };
+ACT.mvslot = n => go("s:pl-moveslot", { d: n.dataset.d, s: n.dataset.s }, { swap: true });
 V["s:pl-moveslot"] = p => sheet("Change meal", '<div class="fgroup"><div class="meals">' + SLOTS.map(s => '<span class="' + (s === p.s ? "on" : "") + '" data-a="mvslotgo" data-t="' + s + '">' + s + "</span>").join("") + "</div></div>");
 ACT.mvslotgo = n => { const p = cur().p, pl = S.plan[p.d], id = pl[p.s], t = n.dataset.t, other = pl[t]; pl[t] = id; if (other != null) pl[p.s] = other; else delete pl[p.s]; save(); back(); toast("Moved to " + t.toLowerCase()); refresh(); };
 
@@ -643,7 +645,7 @@ V["s:pl-day"] = p => { const d = pdate(p.d), at = ' data-d="' + p.d + '"'; retur
 V["s:pl-week"] = () => { const m = monday(pdate(UI.pday || dkey(today()))), at = ' data-d="' + dkey(m) + '"'; return sheet(rangeLabel(m), actRows([["gweek", "spark", "Generate this week", "Recipes picked for the 7 days", at], ["copyweek", "share", "Copy this week", "To the weeks you choose", at], ["weeklist", "cart", "Create Smart List", "Ingredients for the week", at], ["shareplan", "mail", "Share", "Send this week to someone", ' data-l="' + rangeLabel(m) + '"']])); };
 ACT.daylist = n => { rebuildList([n.dataset.d]); back(); toast("Smart list created", { label: "Open", fn: () => go("list", {}, { reset: true }) }); };
 ACT.weeklist = n => { rebuildList(weekDates(pdate(n.dataset.d))); back(); toast("Smart list created", { label: "Open", fn: () => go("list", {}, { reset: true }) }); };
-ACT.shareplan = n => { stack.pop(); go("s:pl-share", { l: n.dataset.l }); };
+ACT.shareplan = n => go("s:pl-share", { l: n.dataset.l }, { swap: true });
 V["s:pl-share"] = p => sheet("Share " + esc(p.l), '<p class="t-small" style="margin-top:-8px">Anyone with the link can see the meals, not edit them.</p><div class="lnk"><span>olto.app/p/m4Qd9</span><button class="btn btn-primary" data-a="copyplan">Copy link</button></div>');
 ACT.copyplan = () => { try { navigator.clipboard.writeText("https://olto.app/p/m4Qd9"); } catch (e) {} back(); toast("Link copied"); };
 function monthCal(base, cls, act, nav) {
@@ -651,13 +653,13 @@ function monthCal(base, cls, act, nav) {
   const cells = "MTWTFSS".split("").map(d => "<s>" + d + "</s>").join("") + "<i></i>".repeat(off) + Array.from({ length: n }, (_, i) => { const d = new Date(base.getFullYear(), base.getMonth(), i + 1); return '<i class="' + cls(d) + '" data-a="' + act + '" data-d="' + dkey(d) + '"><em>' + (i + 1) + "</em></i>"; }).join("");
   return '<div class="qcal"><div class="mh"><span data-a="' + nav + '" data-m="-1">' + ico("chev-l", "sm") + "</span><b>" + MON[base.getMonth()] + " " + base.getFullYear() + '</b><span data-a="' + nav + '" data-m="1">' + ico("chev-r", "sm") + '</span></div><div class="grid">' + cells + "</div></div>";
 }
-ACT.copyday = n => { stack.pop(); UI.cp = { src: n.dataset.d, pick: [], m: 0 }; go("s:pl-copy", {}); };
+ACT.copyday = n => { UI.cp = { src: n.dataset.d, pick: [], m: 0 }; go("s:pl-copy", {}, { swap: true }); };
 V["s:pl-copy"] = () => { const c = UI.cp, src = pdate(c.src), base = new Date(src.getFullYear(), src.getMonth() + c.m, 1);
   return sheet("Copy " + DOWL[dow(src)] + " " + src.getDate() + " to", '<p class="t-small" style="margin-top:-8px">Tap the dates. Meals already planned stay.</p>' + monthCal(base, d => dkey(d) === c.src ? "src" : c.pick.indexOf(dkey(d)) >= 0 ? "pick" : "", "cpd", "cpm"), btn("Copy to " + c.pick.length + " day" + (c.pick.length === 1 ? "" : "s"), "btn-primary", "", "cpgo"), true); };
 ACT.cpd = n => { const c = UI.cp, k = n.dataset.d; if (k === c.src) return; const i = c.pick.indexOf(k); i < 0 ? c.pick.push(k) : c.pick.splice(i, 1); refresh(); };
 ACT.cpm = n => { UI.cp.m += +n.dataset.m; refresh(); };
 ACT.cpgo = () => { const c = UI.cp; if (!c.pick.length) return toast("Pick at least one date"); c.pick.forEach(k => { const t = S.plan[k] = S.plan[k] || {}; Object.keys(S.plan[c.src] || {}).forEach(s => { if (t[s] == null) t[s] = S.plan[c.src][s]; }); }); save(); back(); toast("Copied to " + c.pick.length + " day" + (c.pick.length === 1 ? "" : "s")); refresh(); };
-ACT.copyweek = n => { stack.pop(); UI.cw = { src: n.dataset.d, pick: [], m: 0 }; go("s:pl-copyw", {}); };
+ACT.copyweek = n => { UI.cw = { src: n.dataset.d, pick: [], m: 0 }; go("s:pl-copyw", {}, { swap: true }); };
 V["s:pl-copyw"] = () => { const c = UI.cw, src = pdate(c.src), base = new Date(src.getFullYear(), src.getMonth() + c.m, 1), sk = dkey(src), mk = d => dkey(monday(d));
   return sheet("Copy " + rangeLabel(src) + " to", '<p class="t-small" style="margin-top:-8px">Tap one or more weeks. Meals already planned stay.</p>' + monthCal(base, d => { const w = mk(d), cl = w === sk ? "src" : c.pick.indexOf(w) >= 0 ? "pick" : ""; return cl ? "wk " + cl + (dow(d) === 0 ? " start" : "") + (dow(d) === 6 ? " end" : "") : ""; }, "cwd", "cwm"), btn("Copy to " + c.pick.length + " week" + (c.pick.length === 1 ? "" : "s"), "btn-primary", "", "cwgo"), true); };
 ACT.cwd = n => { const c = UI.cw, w = dkey(monday(pdate(n.dataset.d))); if (w === c.src) return; const i = c.pick.indexOf(w); i < 0 ? c.pick.push(w) : c.pick.splice(i, 1); refresh(); };
@@ -717,7 +719,7 @@ V.list = () => {
   const aisles = AISLES.map(a => { const rows = items.filter(i => i.aisle === a); if (!rows.length) return ""; return '<div class="aisle"><h4>' + a + "<small>" + rows.filter(r => r.done).length + "/" + rows.length + '</small></h4><div class="list">' + rows.map(i => '<div class="row sr' + (i.done ? " done" : "") + '" data-a="lcheck" data-id="' + i.id + '"><span class="check' + (i.done ? " on" : "") + '">' + (i.done ? ico("check", "sm") : "") + '</span><div class="body"><b>' + esc(i.name.charAt(0).toUpperCase() + i.name.slice(1)) + '</b><span class="val">' + esc(srcShort(i.src)) + '</span></div><span class="q">' + qtyStr(i.n, i.u) + '</span><span class="swp" data-a="lswap" data-id="' + i.id + '">' + ico("spark", "sm") + "</span></div>").join("") + "</div></div>"; }).join("");
   return shell(tb + '<div class="prog"><div class="quota"><span><b style="color:var(--ink)">' + done + " of " + tot + '</b> in the basket</span><span class="bar"><i style="width:' + Math.round(100 * done / tot) + '%"></i></span></div></div><div class="addbar" data-a="go" data-v="s:list-new">' + ico("plus", "sm") + "<span>Add an item</span></div>" + '<div class="sl-cols">' + aisles + "</div>" + (done ? '<button class="btn btn-soft block" data-a="lclear" style="margin-top:14px">Clear checked items</button>' : ""), "List");
 };
-ACT.lcheck = n => { const it = S.list.find(i => i.id === n.dataset.id); it.done = !it.done; save(); if (S.list.every(i => i.done)) { refresh(); setTimeout(() => go("list-done"), 450); } else refresh(); };
+ACT.lcheck = n => { const it = S.list.find(i => i.id === n.dataset.id); it.done = !it.done; save(); if (S.list.every(i => i.done)) { refresh(); setTimeout(() => { if (cur().v === "list" && S.list.length && S.list.every(i => i.done)) go("list-done"); }, 450); } else refresh(); };
 ACT.lclear = () => { S.list = S.list.filter(i => !i.done); save(); toast("Checked items cleared"); refresh(); };
 ACT.lswap = (n, e) => { e.stopPropagation(); UI.lsw = 0; go("s:list-swap", { id: n.dataset.id }); };
 V["s:list-swap"] = p => { const it = S.list.find(i => i.id === p.id), alts = altsFor(it.name), sel = UI.lsw || 0;
@@ -768,6 +770,7 @@ HOOK.cook = el => {
     $$("#cktm [data-end]").forEach(b => b.textContent = mmss(Math.max(0, Math.ceil((+b.dataset.end - now) / 1000))));
   }, 500);
 };
+HOOK["s:ck-ings"] = HOOK["s:ck-steps"] = HOOK["s:ck-quit"] = el => HOOK.cook(el);
 ACT.ckready = n => { const c = CK(), i = +n.dataset.i; c.ready[i] = !c.ready[i]; refresh(); };
 ACT.cknext = () => { const c = CK(), r = RID[c.id]; if (c.step >= r.steps.length) { UI.rate = 0; return go("ck-done", {}, { replace: true }); } c.step++; refresh(); const m = mainEl(); if (m) m.scrollTop = 0; };
 ACT.ckprev = () => { const c = CK(); if (c.step > 0) { c.step--; refresh(); } else back(); };
@@ -845,6 +848,7 @@ function obClick(t, top) {
 function setTile(x, on) { x.classList.toggle("on", on); const c = $("svg", x); if (on && !c) x.insertAdjacentHTML("beforeend", CHECK); else if (!on && c) c.remove(); }
 OB.forEach((name, i) => {
   HOOK["ob" + i] = el => {
+    obRestore(el, "ob" + i);
     const sc = $(".ob", el) || $(".mqw", el);
     const top = $(".ob-top", el);
     const b = document.createElement("button"); b.className = "skip"; b.dataset.sk = "1"; b.textContent = "Skip onboarding";
@@ -870,6 +874,22 @@ function otpSetup(el) {
   if (res) { res.classList.remove("is-disabled"); res.textContent = "Resend code"; }
   if (p) p.textContent = "Demo: the code is already filled in. Tap Continue.";
   draw();
+}
+
+/* Les réponses cochées sont gardées quand on revient en arrière */
+const OBSEL = ".opt-tile,.opt-row,.cui,.numpick i,.pl,.rrow .circ,.chk .check,.sw,.switch";
+UI.obs = {};
+function obSave(top) { if (cur() !== top || !frame) return; UI.obs[top.v] = $$(OBSEL, frame).map(x => x.classList.contains("on") ? 1 : 0); }
+function obRestore(el, v) {
+  const snap = UI.obs[v]; if (!snap) return;
+  $$(OBSEL, el).forEach((x, i) => {
+    const on = !!snap[i]; if (x.classList.contains("on") === on) return;
+    if (x.classList.contains("opt-tile")) return setTile(x, on);
+    x.classList.toggle("on", on);
+    if (x.classList.contains("cui")) { const c = $(".check", x); if (on && !c) x.insertAdjacentHTML("beforeend", '<span class="check" style="background:var(--green);border-color:var(--green);color:var(--ink)">' + CHECK + "</span>"); else if (!on && c) c.remove(); }
+    else if (x.classList.contains("opt-row") || x.classList.contains("pl")) { const r = $(".radio", x); if (r) r.classList.toggle("on", on); const nb = $(".num span", x); if (nb) nb.classList.toggle("hl", on); }
+    else if (x.matches(".numpick i") && on) { const h = $(".ob-center .hl", el); if (h) h.textContent = x.textContent + (x.textContent === "1" ? " person" : " people"); }
+  });
 }
 
 /* ---------- démarrage ---------- */
