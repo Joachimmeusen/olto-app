@@ -149,8 +149,6 @@ const isSheet = v => v.indexOf("s:") === 0;
 const cur = () => stack[stack.length - 1];
 const NAV = ["home", "recipes", "planner", "list"];
 function viewHtml(v, p) { if (V[v]) return V[v](p || {}); if (SCREENS[v]) return SCREENS[v]; return '<div class="app"><main class="main"><h1 class="t-h1">Missing</h1><p>' + esc(v) + "</p></main></div>"; }
-function mainEl() { return $(".scr .main"); }
-function saveScroll() { const t = cur(), m = mainEl(); if (t && m) { let e = t, i = stack.length - 1; while (isSheet(e.v) && i > 0) e = stack[--i]; if (!isSheet(cur().v) || e !== cur()) e.sy = m.scrollTop; } }
 const SKEL = { home: 1, recipes: 1, recipe: 1, category: 1, saved: 1, planner: 1, list: 1, drinks: 1, me: 1, plan: 1 };
 const sk = (w, h, r, m) => '<div class="skel" style="width:' + w + ";height:" + h + "px;border-radius:" + (r == null ? 10 : r) + "px;flex:none" + (m ? ";margin:" + m : "") + '"></div>';
 function skeleton(v) {
@@ -160,40 +158,83 @@ function skeleton(v) {
   return shell('<div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">' + sk("46%", 32, 12) + '<div style="display:flex;gap:8px">' + sk("40px", 40, 99) + sk("40px", 40, 99) + "</div></div>" + sk("100%", 120, 22) + row +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">' + card + card + card + card + "</div>", { home: "Home", planner: "Planner", list: "List" }[v] || "Recipes");
 }
-function render() {
-  timers.forEach(clearTimeout); timers = []; clearInterval(render.tick);
-  const top = cur(); let base = top, html;
-  if (top.loading) { html = skeleton(top.v); timers.push(setTimeout(() => { top.loading = false; if (cur() === top) { render.same = false; render.dir = "fade"; render(); } }, top.ms || 420)); }
-  else if (isSheet(top.v)) { let i = stack.length - 2; while (i > 0 && isSheet(stack[i].v)) i--; base = stack[i]; html = viewHtml(base.v, base.p) + viewHtml(top.v, top.p); } else html = viewHtml(top.v, top.p);
-  const el = document.createElement("div"); el.className = "frame gf scr" + (render.same ? "" : " " + (render.dir || "push")); render.dir = "";
-  el.innerHTML = '<div class="sb"></div>' + html;
-  if (isSheet(top.v) && render.lastV === top.v) el.classList.add("still-sheet");
-  render.lastV = top.v;
-  view.replaceChildren(el); UI.pour = null;
-  if (render.ghost && Date.now() < render.ghost.until) el.appendChild(render.ghost.node);
-  const m = $(".main", el); if (m && base.sy) m.scrollTop = base.sy;
-  if (!top.loading) (HOOK[top.v] || (() => 0))(el, top.p);
+/* --- Moteur d'affichage -------------------------------------------------------
+   Principe : un écran = un cadre (.scr) qui reste en place. Quand l'état change, on COMPARE le nouveau HTML
+   au DOM existant et on ne touche que ce qui a changé (morph). Rien n'est rechargé : le défilement, le focus,
+   les animations en cours et les transitions CSS (coches, hauteur de l'eau...) restent intacts.
+   Un changement d'écran crée un nouveau cadre qui glisse par-dessus (ou découvre) l'ancien. */
+function morphInto(parent, html) { const t = document.createElement("template"); t.innerHTML = html; morphKids(parent, t.content); }
+function morphKids(a, b) {
+  const ak = Array.from(a.childNodes).filter(n => !(n.dataset && n.dataset.ghost)), bk = Array.from(b.childNodes);
+  bk.forEach((n, i) => {
+    const o = ak[i];
+    if (!o) return a.appendChild(n);
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return a.replaceChild(n, o);
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    if (o.isEqualNode(n)) return;
+    patchEl(o, n);
+  });
+  for (let j = ak.length - 1; j >= bk.length; j--) ak[j].remove();
 }
+function syncAttrs(o, n) {
+  Array.from(o.attributes).forEach(at => { if (!n.hasAttribute(at.name)) o.removeAttribute(at.name); });
+  Array.from(n.attributes).forEach(at => { if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value); });
+}
+function patchEl(o, n) {
+  const tag = o.nodeName;
+  if (tag === "INPUT" || tag === "TEXTAREA") {
+    const was = tag === "INPUT" ? o.getAttribute("value") : o.defaultValue, now = tag === "INPUT" ? n.getAttribute("value") : n.textContent;
+    syncAttrs(o, n); if (tag === "TEXTAREA") o.defaultValue = now;
+    if (was !== now && document.activeElement !== o) o.value = now || "";   // on ne touche pas à ce que la personne a tapé
+    return;
+  }
+  syncAttrs(o, n); morphKids(o, n);
+}
+let frame = null, frameEntry = null, frameIdx = -1;
+function baseOf() { let i = stack.length - 1; while (i > 0 && isSheet(stack[i].v)) i--; return { e: stack[i], i }; }
+const mainEl = () => frame && $(".main", frame);
+function saveScroll() { if (frame && frameEntry && !frameEntry.loading) { const m = mainEl(); if (m) frameEntry.sy = m.scrollTop; } }
+function busy(ms) { view.classList.add("busy"); clearTimeout(busy.t); busy.t = setTimeout(() => view.classList.remove("busy"), ms); }
+function frameHtml(base, top) { let h = base.loading ? skeleton(base.v) : viewHtml(base.v, base.p); if (isSheet(top.v) && !base.loading) h += viewHtml(top.v, top.p); return '<div class="sb"></div>' + h; }
+function paint(kind) {
+  timers.forEach(clearTimeout); timers = []; clearInterval(render.tick);
+  const top = cur(), { e: base, i } = baseOf(), html = frameHtml(base, top);
+  if (frame && base === frameEntry) {
+    const had = $(".scrim:not([data-ghost])", frame), ghost = had ? had.cloneNode(true) : null;
+    morphInto(frame, html);
+    if (ghost && !$(".scrim:not([data-ghost])", frame)) { ghost.dataset.ghost = "1"; ghost.classList.add("out"); ghost.style.pointerEvents = "none"; frame.appendChild(ghost); setTimeout(() => ghost.remove(), 280); }
+    if (kind === "reveal") { frame.classList.add("reveal"); setTimeout(() => frame && frame.classList.remove("reveal"), 500); }
+  } else {
+    const el = document.createElement("div"); el.className = "frame gf scr"; el.innerHTML = html;
+    const old = frame, dir = kind || (i < frameIdx ? "pop" : "push");
+    if (!old) view.appendChild(el);
+    else if (dir === "tab" && $(".nav", old) && $(".nav", el)) { morphInto(old, html); const m = $(".main", old); if (m) m.scrollTop = 0; old.classList.add("reveal"); setTimeout(() => old.classList.remove("reveal"), 500); frameEntry = base; frameIdx = i; HOOKS(old, top); return; }
+    else if (dir === "pop") { view.insertBefore(el, old); el.classList.add("in-pop"); old.classList.add("out-pop"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-pop"); }, 390); }
+    else if (dir === "push") { view.appendChild(el); el.classList.add("in-push"); old.classList.add("under"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-push"); }, 390); }
+    else { view.appendChild(el); el.classList.add("in-fade"); busy(320); setTimeout(() => { old.remove(); el.classList.remove("in-fade"); }, 310); }
+    frame = el; frameEntry = base; frameIdx = i;
+    const m = $(".main", el); if (m && base.sy) m.scrollTop = base.sy;
+  }
+  UI.pour = null;
+  if (base.loading) timers.push(setTimeout(() => { base.loading = false; if (frameEntry === base) paint("reveal"); }, base.ms || 380));
+  else HOOKS(frame, top);
+}
+const HOOKS = (el, top) => (HOOK[top.v] || (() => 0))(el, top.p);
+const render = () => paint();
 function go(v, p, o) {
   o = o || {}; if (!V[v] && !SCREENS[v]) return soon();
   saveScroll();
-  const e = { v, p };
-  if (!isSheet(v) && SKEL[v] && !o.replace && !o.keep) { e.loading = true; e.ms = o.reset ? 300 : 420; }
-  if (o.reset) stack = [e]; else if (o.replace) stack[stack.length - 1] = e; else stack.push(e);
-  render.same = isSheet(v) && stack.length > 1 && !isSheet(stack[stack.length - 2].v) ? true : false; render.dir = o.reset ? "fade" : "push";
-  if (isSheet(v)) render.same = true;
-  render();
-  if (!isSheet(v) && !o.keep) { const m = mainEl(); if (m && !o.reset) m.scrollTop = 0; }
+  const e = { v, p }; let kind;
+  if (isSheet(v)) { stack.push(e); return paint(); }
+  if (o.reset) { const bothTabs = NAV.indexOf(v) >= 0 && NAV.indexOf(baseOf().e.v) >= 0; stack = [e]; kind = bothTabs ? "tab" : "fade"; }
+  else if (o.replace) { stack[stack.length - 1] = e; kind = "fade"; }
+  else { if (SKEL[v] && !o.keep) { e.loading = true; e.ms = 380; } stack.push(e); kind = o.fade ? "fade" : "push"; }
+  paint(kind);
 }
-function ghostOf(was) {
-  if (!was || !isSheet(was.v)) return;
-  const g = $(".scrim"); if (!g) return; const c = g.cloneNode(true); c.classList.add("out"); c.style.pointerEvents = "none";
-  render.ghost = { node: c, until: Date.now() + 260 }; setTimeout(() => { c.remove(); }, 260);
-}
-function back() { if (stack.length > 1) { const was = cur(); ghostOf(was); stack.pop(); render.same = isSheet(was.v); render.dir = "pop"; render(); } }
-function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; render.same = true; render(); }
-function refresh() { saveScroll(); render.same = true; render(); }
-function closeSheets() { const was = cur(); ghostOf(was); while (stack.length > 1 && isSheet(cur().v)) stack.pop(); render.same = true; render(); }
+function back() { if (stack.length > 1) { const was = cur(); stack.pop(); paint(isSheet(was.v) ? undefined : "pop"); } }
+function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; paint("pop"); }
+function refresh() { paint(); }
+function closeSheets() { while (stack.length > 1 && isSheet(cur().v)) stack.pop(); paint(); }
 addEventListener("popstate", () => { history.pushState({}, ""); back(); });
 
 /* ---------- actions communes ---------- */
@@ -207,7 +248,7 @@ toastEl.addEventListener("click", e => { if (e.target.closest("[data-a=toastact]
 ACT.heart = (n, e) => {
   e.stopPropagation(); const id = +n.dataset.id;
   if (isSaved(id)) { delete S.saved[id]; save(); toast("Removed from saved"); } else { S.saved[id] = []; save(); toast("Saved", { label: "Add to a collection", fn: () => go("s:collections", { id }) }); }
-  if (cur().v === "saved") refresh(); else $$('[data-a=heart][data-id="' + id + '"]').forEach(h => h.classList.toggle("on", isSaved(id)));
+  if (cur().v === "saved") refresh(); else $$('[data-a=heart][data-id="' + id + '"]').forEach(h => { h.classList.toggle("on", isSaved(id)); h.classList.remove("heart-pop"); void h.offsetWidth; h.classList.add("heart-pop"); });
 };
 ACT.chip = n => { UI.chip[n.dataset.g] = +n.dataset.i; refresh(); };
 
