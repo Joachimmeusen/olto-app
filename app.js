@@ -29,7 +29,7 @@ function seed() {
     saved: { 0: ["Weeknight"], 1: [], 2: [], 4: ["Weeknight"], 5: [], 3: [] }, colls: ["Weeknight", "Sunday ideas", "Freezer"],
     plan, list: [], drinks: {}, goal: 2000, recent: ["polenta", "high protein lunch"], ratings: {}, notes: {}, mine: {}, serv: {}, votes: {}, reviews: {},
     units: "metric", diet: ["High protein", "Dairy-free"], notifs: { "Weekly recipes": 1, "Planner reminder": 1, "Cooking timers": 1, "New recipes": 0, "Offers and news": 0 },
-    profile: { name: "Emma", email: "emma@example.com" }
+    profile: { name: "Emma", email: "emma@example.com" }, premium: false, onboarded: false
   };
   st.drinks[t] = [{ k: "Coffee", ml: 250, t: "08:10" }, { k: "Water", ml: 500, t: "12:30" }, { k: "Tea", ml: 250, t: "14:05" }, { k: "Water", ml: 250, t: "15:40" }];
   st.list = buildList(plan, Array.from({ length: 7 }, (_, i) => k(i)));
@@ -64,7 +64,7 @@ const photoCss = r => "--bg:" + r.bg + ";--f:" + r.f + ";--g:" + r.g + ";--img:u
 const photo = (r, extra) => '<div class="photo real" style="' + photoCss(r) + '"><span class="plate"></span>' + (extra || "") + "</div>";
 const isSaved = id => Object.prototype.hasOwnProperty.call(S.saved, id);
 function rcard(r) {
-  const tag = (r.free ? '<span class="tag tag-free tl-top">Free</span>' : "") + '<span class="tag tag-src tl">' + (r.src === "jb" ? "Olto" : "Library") + "</span>";
+  const tag = (r.free ? '<span class="tag tag-free tl-top">Free</span>' : S.premium ? "" : '<span class="tag tag-prem tl-top">' + ico("lock", "sm", "width:12px;height:12px") + "Premium</span>") + '<span class="tag tag-src tl">' + (r.src === "jb" ? "Olto" : "Library") + "</span>";
   const heart = '<button class="circ ghost tr' + (isSaved(r.id) ? " on" : "") + '" data-a="heart" data-id="' + r.id + '" aria-label="Save recipe">' + ico("heart") + "</button>";
   return '<article class="rc" data-a="recipe" data-id="' + r.id + '"><div class="photo real" style="' + photoCss(r) + '"><span class="plate"></span>' + tag + heart + "</div><h3>" + esc(r.name) +
     '</h3><div class="meta"><span>' + ico("clock") + fmtMin(r.mins) + "</span><span>" + ico("star") + '<b class="num" style="color:var(--ink)">' + r.rate + "</b> (" + r.votes + ')</span></div><div class="hl-row"><span class="hl t-bold num">' + r.prot + " g protein</span></div></article>";
@@ -90,16 +90,20 @@ const DRINKS = { Water: "#6cc3ee", Coffee: "#8a5a3c", Tea: "#a9c957", Juice: "#f
 const vessel = (k, shape, size) => { shape = shape || ({ Coffee: "mug", Tea: "mug", Soda: "can" }[k] || ""); return '<span class="ves ' + shape + " " + (size || "") + '" style="--c:' + DRINKS[k] + '"><i></i></span>'; };
 const todayLog = () => S.drinks[dkey(today())] || (S.drinks[dkey(today())] = []);
 const drinkTotal = () => todayLog().reduce((a, x) => a + x.ml, 0);
-function glass(layers, cls) {
-  let left = 100;
-  const fill = layers.map(x => { const h = Math.min(left, x.ml * 100 / S.goal); left -= h; return '<i style="height:' + h + "%;background:" + DRINKS[x.k] + '"></i>'; }).join("");
-  return '<div class="dg ' + (cls || "") + '"><div class="dg-liq">' + fill + '</div><div class="dg-marks"><i></i><i></i><i></i></div></div>';
+function glassLayers() {
+  const gl = [[]]; let room = S.goal;
+  todayLog().forEach(x => { let ml = x.ml; while (ml > 0) { const take = Math.min(room, ml); gl[gl.length - 1].push({ k: x.k, ml: take }); ml -= take; room -= take; if (room === 0 && ml > 0) { gl.push([]); room = S.goal; } } });
+  return gl;
 }
+const glassOne = (layers, cls, p) => '<div class="dg ' + (cls || "") + (p && p.pop ? " pop" : "") + '"><div class="dg-liq' + (p ? " still" : "") + '">' + layers.map((x, i) => '<i class="' + (p && p.last && i === layers.length - 1 ? "new" : "") + '" style="height:' + (x.ml * 100 / S.goal) + "%;background:" + DRINKS[x.k] + '"></i>').join("") + '</div><div class="dg-marks"><i></i><i></i><i></i></div></div>';
+function glass(cls) { const gl = glassLayers(), p = UI.pour; return '<div class="dg-set' + (gl.length > 1 ? " multi" : "") + '">' + gl.map((l, gi) => glassOne(l, cls, p && { last: gi >= p.n - 1, pop: gi >= p.n })).join("") + "</div>"; }
+const overMl = () => Math.max(0, drinkTotal() - S.goal);
+const leftTxt = () => overMl() ? "+" + overMl() + " ml over your goal" : drinkTotal() >= S.goal ? "Goal reached" : (S.goal - drinkTotal()) + " ml to go";
 const litres = ml => String(Math.round(ml / 10) / 100).replace(/0$/, "");
 function drinksCard() {
   const t = drinkTotal(), shelf = [["Water", 250], ["Coffee", 250], ["Tea", 250]].map(a => '<button class="dg-add" data-a="drink" data-k="' + a[0] + '" data-ml="' + a[1] + '">' + vessel(a[0]) + "<b>" + a[0] + "</b><span>+" + a[1] + " ml</span></button>").join("") +
     '<button class="dg-add more" data-a="go" data-v="s:drink-add"><span class="ves plus">' + ico("plus") + "</span><b>More</b><span>other drink</span></button>";
-  return '<section class="hs"><div class="sh">Drinks today<a data-a="go" data-v="drinks">Details</a></div><div class="dk drk-card"><div class="dg-top">' + glass(todayLog()) + '<div class="dg-read"><b class="dg-total">' + litres(t) + ' L</b><span>of ' + litres(S.goal) + ' L</span><em class="dg-left">' + (t >= S.goal ? "Goal reached" : (S.goal - t) + " ml to go") + '</em></div></div><div class="dg-shelf">' + shelf + "</div></div></section>";
+  return '<section class="hs"><div class="sh">Drinks today<a data-a="go" data-v="drinks">Details</a></div><div class="dk drk-card"><div class="dg-top">' + glass() + '<div class="dg-read"><b class="dg-total">' + litres(t) + ' L</b><span>of ' + litres(S.goal) + ' L goal</span><em class="dg-left' + (t > S.goal ? " over" : "") + '">' + leftTxt() + '</em></div></div><div class="dg-shelf">' + shelf + "</div></div></section>";
 }
 function addDrink(k, ml) {
   const n = new Date(); todayLog().push({ k, ml, t: pad(n.getHours()) + ":" + pad(n.getMinutes()) });
@@ -147,34 +151,57 @@ const NAV = ["home", "recipes", "planner", "list"];
 function viewHtml(v, p) { if (V[v]) return V[v](p || {}); if (SCREENS[v]) return SCREENS[v]; return '<div class="app"><main class="main"><h1 class="t-h1">Missing</h1><p>' + esc(v) + "</p></main></div>"; }
 function mainEl() { return $(".scr .main"); }
 function saveScroll() { const t = cur(), m = mainEl(); if (t && m) { let e = t, i = stack.length - 1; while (isSheet(e.v) && i > 0) e = stack[--i]; if (!isSheet(cur().v) || e !== cur()) e.sy = m.scrollTop; } }
+const SKEL = { home: 1, recipes: 1, recipe: 1, category: 1, saved: 1, planner: 1, list: 1, drinks: 1, me: 1, plan: 1 };
+const sk = (w, h, r, m) => '<div class="skel" style="width:' + w + ";height:" + h + "px;border-radius:" + (r == null ? 10 : r) + "px;flex:none" + (m ? ";margin:" + m : "") + '"></div>';
+function skeleton(v) {
+  if (v === "recipe") return '<div class="app"><main class="main" style="padding:0;gap:14px;display:flex;flex-direction:column">' + sk("100%", 300, 0) + '<div style="padding:0 20px;display:grid;gap:12px;justify-items:center">' + sk("70%", 30, 12) + sk("45%", 16) + sk("90%", 14) + sk("80%", 14) + '<div style="display:flex;gap:10px;width:100%">' + sk("33%", 58, 18) + sk("33%", 58, 18) + sk("33%", 58, 18) + "</div>" + sk("100%", 48, 24) + [1, 2, 3, 4].map(() => sk("100%", 22)).join("") + "</div></main>" + navHtml("Recipes") + "</div>";
+  const card = '<div style="display:grid;gap:8px">' + sk("100%", 150, 22) + sk("80%", 14) + sk("50%", 12) + "</div>";
+  const row = '<div style="display:flex;gap:12px">' + sk("46%", 20, 10) + sk("20%", 20, 10) + "</div>";
+  return shell('<div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">' + sk("46%", 32, 12) + '<div style="display:flex;gap:8px">' + sk("40px", 40, 99) + sk("40px", 40, 99) + "</div></div>" + sk("100%", 120, 22) + row +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">' + card + card + card + card + "</div>", { home: "Home", planner: "Planner", list: "List" }[v] || "Recipes");
+}
 function render() {
   timers.forEach(clearTimeout); timers = []; clearInterval(render.tick);
   const top = cur(); let base = top, html;
-  if (isSheet(top.v)) { let i = stack.length - 2; while (i > 0 && isSheet(stack[i].v)) i--; base = stack[i]; html = viewHtml(base.v, base.p) + viewHtml(top.v, top.p); } else html = viewHtml(top.v, top.p);
-  const el = document.createElement("div"); el.className = "frame gf scr"; el.innerHTML = '<div class="sb"></div>' + html;
-  if (render.same) el.style.animation = "none";
-  view.replaceChildren(el);
+  if (top.loading) { html = skeleton(top.v); timers.push(setTimeout(() => { top.loading = false; if (cur() === top) { render.same = false; render.dir = "fade"; render(); } }, top.ms || 420)); }
+  else if (isSheet(top.v)) { let i = stack.length - 2; while (i > 0 && isSheet(stack[i].v)) i--; base = stack[i]; html = viewHtml(base.v, base.p) + viewHtml(top.v, top.p); } else html = viewHtml(top.v, top.p);
+  const el = document.createElement("div"); el.className = "frame gf scr" + (render.same ? "" : " " + (render.dir || "push")); render.dir = "";
+  el.innerHTML = '<div class="sb"></div>' + html;
+  if (isSheet(top.v) && render.lastV === top.v) el.classList.add("still-sheet");
+  render.lastV = top.v;
+  view.replaceChildren(el); UI.pour = null;
+  if (render.ghost && Date.now() < render.ghost.until) el.appendChild(render.ghost.node);
   const m = $(".main", el); if (m && base.sy) m.scrollTop = base.sy;
-  (HOOK[top.v] || (() => 0))(el, top.p);
+  if (!top.loading) (HOOK[top.v] || (() => 0))(el, top.p);
 }
 function go(v, p, o) {
   o = o || {}; if (!V[v] && !SCREENS[v]) return soon();
   saveScroll();
-  if (o.reset) stack = [{ v, p }]; else if (o.replace) stack[stack.length - 1] = { v, p }; else stack.push({ v, p });
-  render.same = false; render();
+  const e = { v, p };
+  if (!isSheet(v) && SKEL[v] && !o.replace && !o.keep) { e.loading = true; e.ms = o.reset ? 300 : 420; }
+  if (o.reset) stack = [e]; else if (o.replace) stack[stack.length - 1] = e; else stack.push(e);
+  render.same = isSheet(v) && stack.length > 1 && !isSheet(stack[stack.length - 2].v) ? true : false; render.dir = o.reset ? "fade" : "push";
+  if (isSheet(v)) render.same = true;
+  render();
   if (!isSheet(v) && !o.keep) { const m = mainEl(); if (m && !o.reset) m.scrollTop = 0; }
 }
-function back() { if (stack.length > 1) { stack.pop(); render.same = true; render(); } }
+function ghostOf(was) {
+  if (!was || !isSheet(was.v)) return;
+  const g = $(".scrim"); if (!g) return; const c = g.cloneNode(true); c.classList.add("out"); c.style.pointerEvents = "none";
+  render.ghost = { node: c, until: Date.now() + 260 }; setTimeout(() => { c.remove(); }, 260);
+}
+function back() { if (stack.length > 1) { const was = cur(); ghostOf(was); stack.pop(); render.same = isSheet(was.v); render.dir = "pop"; render(); } }
 function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; render.same = true; render(); }
 function refresh() { saveScroll(); render.same = true; render(); }
-function closeSheets() { while (stack.length > 1 && isSheet(cur().v)) stack.pop(); }
+function closeSheets() { const was = cur(); ghostOf(was); while (stack.length > 1 && isSheet(cur().v)) stack.pop(); render.same = true; render(); }
 addEventListener("popstate", () => { history.pushState({}, ""); back(); });
 
 /* ---------- actions communes ---------- */
 ACT.nav = n => go(n.dataset.v, {}, { reset: true });
 ACT.back = () => back();
-ACT.go = n => go(n.dataset.v, n.dataset.p ? JSON.parse(n.dataset.p) : {});
-ACT.recipe = n => go("recipe", { id: +n.dataset.id, tab: "ing" });
+const needPrem = id => !S.premium && !(RID[id] && RID[id].free);
+ACT.go = n => { const p = n.dataset.p ? JSON.parse(n.dataset.p) : {}; if (n.dataset.v === "s:ai" && !S.premium) return go("s:paywall", { id: p.id, why: "ai" }); go(n.dataset.v, p); };
+ACT.recipe = n => { const id = +n.dataset.id; if (needPrem(id)) return go("s:paywall", { id }); go("recipe", { id, tab: "ing" }); };
 ACT.toastact = () => { if (toast.fn) toast.fn(); toastEl.className = ""; };
 toastEl.addEventListener("click", e => { if (e.target.closest("[data-a=toastact]")) ACT.toastact(); });
 ACT.heart = (n, e) => {
@@ -209,7 +236,7 @@ function meRow(n) {
   for (const k in m) if (t.indexOf(k) === 0) return go(m[k]); soon();
 }
 const RULES = {
-  open: [[".btn", null, () => { try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} go("home", {}, { reset: true }); }]],
+  open: [[".btn", null, () => { try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} S.onboarded ? go("home", {}, { reset: true }) : go("ob0"); }]],
   me: [[".row", null, meRow]],
   profile: [[".btn", "Save", () => { const i = $$("input.input"); if (i[0] && i[0].value.trim()) S.profile.name = i[0].value.trim().split(" ")[0]; save(); toast("Profile saved"); back(); }]],
   diet: [[".chip", null, n => { const t = n.textContent.trim(), i = S.diet.indexOf(t); i < 0 ? S.diet.push(t) : S.diet.splice(i, 1); n.classList.toggle("on"); save(); }], [".btn", "Save", T("Preferences saved", "<")]],
@@ -233,12 +260,12 @@ const GLOBAL = [["[aria-label=Close]", null, "<"], ["[aria-label=Back]", null, "
 const match = (n, r) => n.matches(r[0]) && (!r[1] || n.textContent.trim().indexOf(r[1]) === 0);
 function staticClick(t) {
   const top = cur(), sheetOpen = $(".scrim");
+  if (top.v.indexOf("ob") === 0 && /^ob\d+$/.test(top.v)) return obClick(t, top);
   for (let n = t; n && n !== view; n = n.parentElement) for (const L of [RULES[top.v] || [], GLOBAL]) for (const r of L) if (match(n, r)) return run(r[2], n);
   const b = t.closest(".btn,.row"); if (sheetOpen && b) return back();
   if (t.closest("button,.btn,.row,a,.circ")) soon();
 }
 HOOK["gen-wait"] = () => { timers.push(setTimeout(() => { UI.genDone && UI.genDone(); }, 2400)); };
-HOOK.me = el => { const n = $(".idc .body b", el); if (n) n.textContent = S.profile.name; const m = $(".idc .body span", el); if (m) m.textContent = S.profile.email; };
 HOOK.profile = el => { const i = $$("input.input", el); if (i[0]) i[0].value = S.profile.name; };
 HOOK.diet = el => $$(".chip", el).forEach(c => c.classList.toggle("on", S.diet.indexOf(c.textContent.trim()) >= 0));
 HOOK.notifs = el => $$("button[aria-label]", el).forEach(b => { const v = S.notifs[b.getAttribute("aria-label")]; if (v !== undefined) b.classList.toggle("on", !!v); });
@@ -265,8 +292,9 @@ V.home = () => {
     row("Your saved recipes", savedL.slice(0, 8)) + row("Free to try", RECIPES.filter(r => r.free)) + row("Sweet things", RECIPES.filter(r => r.meal === "Dessert" || r.meal === "Snacks")), "Home");
 };
 ACT.planday = n => { UI.pday = n.dataset.d; go("planner", {}, { reset: true }); };
-ACT.drink = n => { const was = addDrink(n.dataset.k, +n.dataset.ml); if (was) toast("Goal reached for today"); refresh(); };
-ACT.cook = (n, e) => { e.stopPropagation(); go("cook", { id: +n.dataset.id, step: 0 }); };
+const startPour = () => ({ n: glassLayers().length });
+ACT.drink = n => { UI.pour = startPour(); const was = addDrink(n.dataset.k, +n.dataset.ml); if (was) toast("Goal reached for today"); refresh(); };
+ACT.cook = (n, e) => { e.stopPropagation(); if (!S.premium) return go("s:paywall", { id: +n.dataset.id, why: "cook" }); go("cook", { id: +n.dataset.id, step: 0 }); };
 
 /* ---------- boissons ---------- */
 const WEEKPAST = [{ Water: 1250, Coffee: 250, Juice: 250 }, { Water: 750, Tea: 250, Juice: 250 }, { Water: 1500, Coffee: 500 }, { Water: 1500, Coffee: 250, Tea: 500 }, { Water: 1000, Coffee: 500 }, { Water: 1500, Coffee: 250, Tea: 250 }];
@@ -274,7 +302,7 @@ V.drinks = () => {
   const log = todayLog(), t = drinkTotal(), tot = {}; log.forEach(x => tot[x.k] = (tot[x.k] || 0) + x.ml);
   const legend = Object.keys(tot).map(k => '<span><i style="background:' + DRINKS[k] + '"></i>' + k + " <b>" + tot[k] + " ml</b></span>").join("");
   const rows = log.map((x, i) => ({ x, i })).reverse().map(o => '<div class="row">' + vessel(o.x.k, "", "sm") + '<div class="body"><b>' + o.x.k + '</b><span class="val">' + o.x.t + '</span></div><span class="val">' + o.x.ml + ' ml</span><span class="x" data-a="deldrink" data-i="' + o.i + '">' + ico("x", "sm") + "</span></div>").join("");
-  const hero = '<div class="dg-hero">' + glass(log, "xl") + '<div class="dg-read"><b>' + litres(t) + " L</b><span>of " + litres(S.goal) + " L</span><em>" + (t >= S.goal ? "Goal reached" : (S.goal - t) + " ml to go") + '</em><a data-a="go" data-v="s:drink-goal">Edit goal</a></div></div><div class="dg-legend">' + legend + "</div>";
+  const hero = '<div class="dg-hero">' + glass("xl") + '<div class="dg-read"><b>' + litres(t) + " L</b><span>of " + litres(S.goal) + ' L goal</span><em class="dg-left' + (t > S.goal ? " over" : "") + '">' + leftTxt() + '</em><a data-a="go" data-v="s:drink-goal">Edit goal</a></div></div><div class="dg-legend">' + legend + "</div>";
   const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(today(), i - 6), k = i === 6 ? tot : (S.drinks[dkey(d)] ? S.drinks[dkey(d)].reduce((a, x) => (a[x.k] = (a[x.k] || 0) + x.ml, a), {}) : WEEKPAST[i]); return { d, k, today: i === 6 }; });
   const cols = days.map(o => { const total = Object.values(o.k).reduce((a, b) => a + b, 0), bar = Object.keys(o.k).map(k => '<i style="height:' + (o.k[k] * 130 / 2500) + "px;background:" + DRINKS[k] + '"></i>').join("");
     const det = (o.today ? "Today" : DOW[dow(o.d)] + " " + o.d.getDate()) + " · " + (Object.keys(o.k).map(k => k + " " + o.k[k] + " ml").join(", ") || "nothing logged");
@@ -291,7 +319,7 @@ V["s:drink-add"] = () => {
   return sheet("Add a drink", '<div class="dg-grid">' + kinds + '</div><div class="fgroup"><h4>Size</h4><div class="dg-grid">' + sizes + "</div></div>", btn("Add " + UI.dsel.ml + " ml", "btn-primary", "", "dadd"));
 };
 ACT.dpick = n => { if (n.dataset.k) UI.dsel.k = n.dataset.k; if (n.dataset.ml) UI.dsel.ml = +n.dataset.ml; refresh(); };
-ACT.dadd = () => { const was = addDrink(UI.dsel.k, UI.dsel.ml); back(); toast(was ? "Goal reached for today" : UI.dsel.k + " added"); refresh(); };
+ACT.dadd = () => { UI.pour = startPour(); const was = addDrink(UI.dsel.k, UI.dsel.ml); back(); toast(was ? "Goal reached for today" : UI.dsel.k + " added"); };
 V["s:drink-goal"] = () => sheet("Your daily goal", '<div class="dk-pick"><span class="stepper big"><i data-a="goal" data-d="-250">−</i><b>' + litres(S.goal) + ' L</b><i data-a="goal" data-d="250">+</i></span><span class="t-small">a day · about ' + Math.round(S.goal / 250) + " glasses</span></div>", btn("Save goal", "btn-primary", "", "back"));
 ACT.goal = n => { S.goal = Math.max(1000, Math.min(4000, S.goal + +n.dataset.d)); save(); refresh(); };
 
@@ -453,7 +481,7 @@ V["s:ai"] = p => {
 };
 ACT.aiq = n => { const s = UI.aiSel, i = +n.dataset.i, k = s.q.indexOf(i); s.t = ($("#aitxt") || {}).value || s.t; k < 0 ? s.q.push(i) : s.q.splice(k, 1); refresh(); };
 ACT.aigo = () => { const s = UI.aiSel; s.t = ($("#aitxt") || {}).value || ""; if (!s.q.length && !s.t.trim()) return toast("Pick a change or describe it"); stack.pop(); go("s:ai-load", { id: s.id }); };
-V["s:ai-load"] = p => sheet("Adapt with AI", '<div class="ai-load"><span class="big-i grainbg">' + ico("spark") + '</span><h2>Adapting your recipe…</h2><div class="pr"><i></i></div><div class="ai-steps"><div class="done">' + ico("check", "sm") + 'Reading the recipe</div><div class="done">' + ico("check", "sm") + "Choosing the swaps</div><div>" + ico("spark", "sm") + "Recalculating nutrition</div></div></div>", '<button class="btn btn-ghost block" data-a="back">Cancel</button>', true);
+V["s:ai-load"] = p => sheet("Adapt with AI", '<div class="ai-load">' + DATA.fill + '<h2>Adapting your recipe…</h2><div class="pr"><i></i></div><div class="ai-steps"><div class="done">' + ico("check", "sm") + 'Reading the recipe</div><div class="done">' + ico("check", "sm") + "Choosing the swaps</div><div>" + ico("spark", "sm") + "Recalculating nutrition</div></div></div>", '<button class="btn btn-ghost block" data-a="back">Cancel</button>', true);
 HOOK["s:ai-load"] = (el, p) => { timers.push(setTimeout(() => { const res = aiAdapt(RID[p.id], UI.aiSel); stack.pop(); go("ai-result", res); }, 2300)); };
 function aiAdapt(r, sel) {
   const want = sel.q.map(i => AIQ[i][1]), txt = sel.t.toLowerCase(), has = k => want.indexOf(k) >= 0, ing = r.ing.map(x => Object.assign({}, x, { was: null })), notes = [];
@@ -493,6 +521,17 @@ V["s:rate"] = p => { const r = RID[p.id], s = UI.rate || S.ratings[p.id] || 5; r
   btn("Post my rating", "btn-primary", "", "ratego").replace("<button", "<button data-id='" + p.id + "'") + '<button class="btn btn-ghost block" data-a="back">Not now</button>'); };
 ACT.rstar = n => { UI.rate = +n.dataset.i; refresh(); };
 ACT.ratego = n => { const id = +n.dataset.id, s = UI.rate || 5, tx = (($("#rv") || {}).value || "").trim(); S.ratings[id] = s; if (tx) (S.reviews[id] = S.reviews[id] || []).unshift({ s, tx }); save(); UI.rate = 0; back(); toast("Thanks for your rating"); refresh(); };
+
+/* ---------- Premium : feuille de blocage et bascule de démo ---------- */
+V["s:paywall"] = p => { const r = RID[p.id], why = p.why === "cook" ? "Cooking mode is Premium" : p.why === "ai" ? "Adapt with AI is Premium" : "Unlock this recipe";
+  const feats = [["spark", "Adapt any recipe with AI"], ["hat", "Cooking mode with timers"], ["book", "Every recipe, new ones weekly"], ["cal", "Planner and Smart list"]].map(f => '<div class="info-row"><span class="lead">' + ico(f[0]) + "</span><span>" + f[1] + "</span></div>").join("");
+  return sheet(why, '<div class="mini">' + photo(r) + '<div class="body"><small>Premium recipe</small><b>' + esc(r.name) + '</b></div></div><div class="info-list">' + feats + '</div><p class="t-small ctr">7 days free, then €4.17 / month. Cancel anytime.</p>',
+    '<button class="btn black l block" data-a="tryprem" data-id="' + r.id + '" data-why="' + (p.why || "") + '">' + ico("lock", "sm") + 'Try Premium for free</button><button class="btn btn-ghost block" data-a="back">Maybe later</button>'); };
+ACT.tryprem = n => { S.premium = true; save(); const id = +n.dataset.id, why = n.dataset.why; stack.pop(); toast("Premium trial on (demo)"); if (why === "cook") go("cook", { id }); else if (why === "ai") { refresh(); go("s:ai", { id }); } else go("recipe", { id, tab: "ing" }); };
+ACT.premtoggle = () => { S.premium = !S.premium; save(); toast(S.premium ? "Demo: you are now Premium" : "Demo: you are now on the Free plan"); refresh(); };
+HOOK.me = el => { const n = $(".idc .body b", el); if (n) n.textContent = S.profile.name; const m = $(".idc .body span", el); if (m) m.textContent = S.profile.email;
+  const mn = $(".main", el); if (mn) mn.insertAdjacentHTML("beforeend", '<div class="demo-box"><b>Demo controls</b><button class="btn btn-soft block" data-a="premtoggle">Plan now: ' + (S.premium ? "Premium" : "Free") + ". Tap to switch</button><button class=\"btn btn-soft block\" data-a=\"replayonb\">Replay the onboarding</button></div>"); };
+ACT.replayonb = () => { go("open", {}, { reset: true }); };
 
 /* ---------- Planner ---------- */
 const SLOTS = ["Breakfast", "Lunch", "Dinner", "Snack"];
@@ -597,20 +636,25 @@ function generate(g) {
   for (; d <= end; d = addDays(d, 1)) { const k = dkey(d), t = S.plan[k] = S.plan[k] || {}; g.meals.forEach(s => { t[s] = pickFor(s, g, used).id; n++; }); }
   save(); return n;
 }
-const newGen = () => { const m = monday(today()); return { meals: ["Lunch", "Dinner"], start: dkey(m), end: dkey(addDays(m, 6)), people: 2, prefs: ["High protein"], savedFirst: true, pick: 0, m: 0 }; };
+const newGen = () => { const m = today(); return { meals: ["Lunch", "Dinner"], start: dkey(m), end: dkey(addDays(m, 6)), people: 2, prefs: ["High protein"], savedFirst: true, pick: 0, m: 0 }; };
 ACT.genopen = () => { UI.gen = newGen(); go("gen1"); };
 const quiz = (n, title, sub, body, cta) => '<div class="quiz"><div class="ob-top"><button class="circ" data-a="back" aria-label="Back">' + ico("chev-l") + '</button><div class="progress"><i style="width:' + n * 25 + '%"></i></div><button class="circ" data-a="genclose" aria-label="Close">' + ico("x") + '</button></div><div class="quiz-body"><div class="ob-head"><h1 class="t-h1">' + title + '</h1><p class="t-body" style="color:var(--soft)">' + sub + "</p></div>" + body + '</div><div class="quiz-foot">' + btn(cta || "Next", "btn-primary", "", "gnext") + "</div></div>";
 const tick = on => '<span class="check' + (on ? " on" : "") + '">' + (on ? ico("check", "sm") : "") + "</span>";
 ACT.genclose = () => { backTo("planner"); };
-ACT.gnext = () => { const s = cur().v; if (s === "gen1") { if (!UI.gen.meals.length) return toast("Pick at least one meal"); go("gen2"); } else if (s === "gen2") go("gen3"); else if (s === "gen3") go("gen4"); else {
+ACT.gnext = () => { const s = cur().v; if (s === "gen2" && UI.gen.pick) return toast("Pick the last day");
+  if (s === "gen1") { if (!UI.gen.meals.length) return toast("Pick at least one meal"); go("gen2"); } else if (s === "gen2") go("gen3"); else if (s === "gen3") go("gen4"); else {
   const g = UI.gen; UI.genDone = () => { const n = generate(g); UI.pday = g.start; go("planner", {}, { reset: true }); toast("Your plan is ready · " + n + " meals"); }; go("gen-wait"); } };
 V.gen1 = () => quiz(1, "Which meals should we plan?", "Pick one or more.", SLOTS.map(t => '<div class="qmeal' + (UI.gen.meals.indexOf(t) >= 0 ? " on" : "") + '" data-a="gmeal" data-t="' + t + '"><b>' + t + "</b>" + tick(UI.gen.meals.indexOf(t) >= 0) + "</div>").join(""));
 ACT.gmeal = n => { const a = UI.gen.meals, t = n.dataset.t, i = a.indexOf(t); i < 0 ? a.push(t) : a.splice(i, 1); refresh(); };
 const lbl = k => { const d = pdate(k); return DOW[dow(d)] + " " + d.getDate() + " " + MON[d.getMonth()].slice(0, 3); };
-V.gen2 = () => { const g = UI.gen, st = pdate(g.start), base = new Date(st.getFullYear(), st.getMonth() + g.m, 1);
-  return quiz(2, "Which dates should we plan?", "Pick a start and an end date.", '<div class="qends"><div class="qend' + (!g.pick ? " on" : "") + '"><span>Start date</span><b>' + lbl(g.start) + '</b></div><div class="qend' + (g.pick ? " on" : "") + '"><span>End date</span><b>' + lbl(g.end) + "</b></div></div>" +
-    monthCal(base, d => { const k = dkey(d); return k === g.start ? "start" : k === g.end ? "end" : k > g.start && k < g.end ? "in" : ""; }, "gdate", "gmonth") + '<div class="qday people"><b>People at the table</b><span class="stepper"><i data-a="gppl" data-d="-1">−</i>' + g.people + '<i data-a="gppl" data-d="1">+</i></span></div>'); };
-ACT.gdate = n => { const g = UI.gen, k = n.dataset.d; if (!g.pick) { g.start = k; g.end = k; g.pick = 1; } else { if (k < g.start) { g.start = k; } else g.end = k; if (dkey(addDays(pdate(g.start), 13)) < g.end) g.end = dkey(addDays(pdate(g.start), 13)); g.pick = 0; } refresh(); };
+V.gen2 = () => { const g = UI.gen, st = pdate(g.start), base = new Date(st.getFullYear(), st.getMonth() + g.m, 1), tk = dkey(today()), t0 = today();
+  const presets = [["Next 7 days", 0, 6], ["This week", -dow(t0), 6 - dow(t0)], ["Next week", 7 - dow(t0), 13 - dow(t0)], ["2 weeks", 0, 13]].map(p => '<span class="chip' + (g.start === dkey(addDays(t0, p[1])) && g.end === dkey(addDays(t0, p[2])) ? " on" : "") + '" data-a="gpreset" data-a1="' + p[1] + '" data-a2="' + p[2] + '">' + p[0] + "</span>").join("");
+  return quiz(2, "Which dates should we plan?", g.pick ? "Now pick the last day." : "Pick a preset, or tap a first and a last day.", '<div class="chips">' + presets + '</div><div class="qends"><div class="qend' + (!g.pick ? " on" : "") + '"><span>Start date</span><b>' + lbl(g.start) + '</b></div><div class="qend' + (g.pick ? " on" : "") + '"><span>End date</span><b>' + (g.pick ? "Pick a day" : lbl(g.end)) + "</b></div></div>" +
+    monthCal(base, d => { const k = dkey(d), c = []; if (k < tk) c.push("dis"); if (k === g.start) c.push("start"); if (k === g.end && !g.pick) c.push("end"); if (k > g.start && k < g.end && !g.pick) c.push("in"); if (k === tk) c.push("today"); return c.join(" "); }, "gdate", "gmonth") +
+    '<div class="qday people"><b>People at the table</b><span class="stepper"><i data-a="gppl" data-d="-1">−</i>' + g.people + '<i data-a="gppl" data-d="1">+</i></span></div>'); };
+ACT.gpreset = n => { const g = UI.gen, t0 = today(); g.start = dkey(addDays(t0, +n.dataset.a1)); g.end = dkey(addDays(t0, +n.dataset.a2)); g.pick = 0; g.m = 0; refresh(); };
+ACT.gdate = n => { const g = UI.gen, k = n.dataset.d; if (k < dkey(today())) return toast("Pick today or a later day");
+  if (!g.pick) { g.start = k; g.end = k; g.pick = 1; } else { if (k < g.start) { g.end = g.start; g.start = k; } else g.end = k; const max = dkey(addDays(pdate(g.start), 13)); if (g.end > max) { g.end = max; toast("Plans cover up to 14 days"); } g.pick = 0; } refresh(); };
 ACT.gmonth = n => { UI.gen.m += +n.dataset.m; refresh(); };
 ACT.gppl = n => { UI.gen.people = Math.max(1, Math.min(8, UI.gen.people + +n.dataset.d)); refresh(); };
 V.gen3 = () => quiz(3, "Anything special?", "Optional. Your allergies are already filtered out.", '<div class="qprefs">' + PREFS.map(p => { const on = UI.gen.prefs.indexOf(p[0]) >= 0; return '<div class="qpref' + (on ? " on" : "") + '" data-a="gpref" data-t="' + p[0] + '">' + photo(RID[p[1]]) + "<b>" + p[0] + "</b>" + (on ? tick(1) : "") + "</div>"; }).join("") + "</div>");
@@ -712,10 +756,67 @@ ACT.ckrtag = n => { const keep = ($("#ckrv") || {}).value, a = UI.rtags, t = n.d
 ACT.ckpost = () => { const c = CK(), s = UI.rate || 5, tx = (($("#ckrv") || {}).value || "").trim() || UI.rtags.join(", "); S.ratings[c.id] = s; if (tx) (S.reviews[c.id] = S.reviews[c.id] || []).unshift({ s, tx }); save(); UI.rtags = []; UI.rate = 0; toast("Thanks, review posted"); ACT.ckfin(); };
 ACT.ckfin = () => { const id = CK() && CK().id; UI.ck = null; UI.rtags = []; go("recipe", { id: id == null ? 0 : id, tab: "ing" }, { reset: true }); };
 
+/* ---------- onboarding (écrans statiques + réponses vivantes) ---------- */
+const OB = DATA.onb;
+const OBMODE = { "Main goal": "one", "How often you cook": "one", "Diet": "none", "Allergies and foods to avoid": "multi", "Equipment": "multi", "Time": "one", "Cuisines": "multi" };
+const CHECK = '<svg class="ico sm" aria-hidden="true"><use href="#i-check"/></svg>';
+function finishOnb(to, p) { S.onboarded = true; save(); try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} go(to || "home", p || {}, { reset: true }); }
+function obNext() {
+  const top = cur(), i = +top.v.slice(2), name = OB[i];
+  if (name === "Your name") { const v = ($("#v1-nm") || $("#nm") || {}).value; if (v && v.trim()) { S.profile.name = v.trim().split(" ")[0]; save(); } }
+  if (name === "Create your account") { const v = ($("#v1-em") || $("#em") || {}).value; if (v && v.trim()) { S.profile.email = v.trim(); save(); } }
+  if (i + 1 >= OB.length) return finishOnb();
+  go("ob" + (i + 1));
+}
+function obClick(t, top) {
+  const i = +top.v.slice(2), name = OB[i], mode = OBMODE[name];
+  if (t.closest("[aria-label=Back]")) return back();
+  if (t.closest(".skip") && t.closest(".skip").dataset.sk) return finishOnb();
+  const tile = t.closest(".opt-tile");
+  if (tile) {
+    const g = tile.parentElement, on = !tile.classList.contains("on"), none = tile.classList.contains("none");
+    if (mode === "one" || none) $$(".opt-tile", g).forEach(x => setTile(x, false));
+    else $$(".opt-tile.none", g).forEach(x => setTile(x, false));
+    if (mode === "one") setTile(tile, true); else setTile(tile, none ? true : on);
+    return;
+  }
+  const row = t.closest(".opt-row");
+  if (row) { $$(".opt-row", row.parentElement).forEach(x => { x.classList.remove("on"); const r = $(".radio", x); if (r) r.classList.remove("on"); const h = $(".num .hl", x); if (h) h.classList.remove("hl"); }); row.classList.add("on"); const r = $(".radio", row); if (r) r.classList.add("on"); const nb = $(".num span", row); if (nb) nb.classList.add("hl"); return; }
+  const cui = t.closest(".cui");
+  if (cui) { const on = cui.classList.toggle("on"); const c = $(".check", cui); if (on && !c) cui.insertAdjacentHTML("beforeend", '<span class="check" style="background:var(--green);border-color:var(--green);color:var(--ink)">' + CHECK + "</span>"); else if (!on && c) c.remove(); return; }
+  const np = t.closest(".numpick i");
+  if (np) { $$(".numpick i").forEach(x => x.classList.toggle("on", x === np)); const h = $(".ob-center .hl"); if (h) h.textContent = np.textContent + (np.textContent === "1" ? " person" : " people"); return; }
+  const pl = t.closest(".pl"); if (pl) { $$(".pl").forEach(x => { x.classList.toggle("on", x === pl); const r = $(".radio", x); if (r) r.classList.toggle("on", x === pl); }); return; }
+  const heart = t.closest(".rrow .circ"); if (heart) { heart.classList.toggle("on"); return; }
+  const chk = t.closest(".chk .check"); if (chk) { chk.classList.toggle("on"); return; }
+  const sw = t.closest(".sw,.switch"); if (sw) { sw.classList.toggle("on"); return; }
+  const b = t.closest(".btn,p.skip");
+  if (!b) return;
+  const tx = b.textContent.trim();
+  if (/free trial|Try Premium|Start my/i.test(tx)) { S.premium = true; save(); toast("Premium trial on (demo)"); return obNext(); }
+  if (/^Continue for free$/.test(tx)) { S.premium = false; save(); return obNext(); }
+  if (/^Cook it now$/.test(tx)) return finishOnb("recipe", { id: 0, tab: "ing" });
+  if (/^See all recipes$/.test(tx)) return finishOnb("recipes");
+  if (b.classList.contains("is-disabled") && !/Continue/.test(tx)) return;
+  obNext();
+}
+function setTile(x, on) { x.classList.toggle("on", on); const c = $("svg", x); if (on && !c) x.insertAdjacentHTML("beforeend", CHECK); else if (!on && c) c.remove(); }
+OB.forEach((name, i) => {
+  HOOK["ob" + i] = el => {
+    const sc = $(".ob", el) || $(".mqw", el);
+    const top = $(".ob-top", el);
+    const b = document.createElement("button"); b.className = "skip"; b.dataset.sk = "1"; b.textContent = "Skip onboarding";
+    if (top) { const old = $(".skip", top); if (old) old.remove(); top.appendChild(b); } else { b.classList.add("float"); (sc || el).appendChild(b); }
+    if (name === "Creating your profile") timers.push(setTimeout(() => { if (cur().v === "ob" + i) obNext(); }, 3600));
+    const nm = $("#v1-nm"); if (nm) nm.value = S.profile.name;
+    $$(".ob-head h1", el).forEach(h => { h.innerHTML = h.innerHTML.replace("Emma", esc(S.profile.name)); });
+  };
+});
+
 /* ---------- démarrage ---------- */
 window.__go = (v, p) => go(v, p || {});
 addEventListener("load", () => { if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {}); });
 (function () {
   let seen = false; try { seen = sessionStorage.getItem("olto-seen") === "1"; } catch (e) {}
-  const first = seen ? "home" : "open"; stack = [{ v: first, p: {} }]; history.replaceState({}, ""); history.pushState({}, ""); render();
+  const first = S.onboarded && seen ? "home" : "open"; stack = [{ v: first, p: {} }]; history.replaceState({}, ""); history.pushState({}, ""); render();
 })();
