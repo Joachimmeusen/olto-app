@@ -567,7 +567,7 @@ ACT.ratego = n => { const id = +n.dataset.id, s = UI.rate || 5, tx = (($("#rv") 
 V["s:paywall"] = p => { const r = RID[p.id], why = p.why === "cook" ? "Cooking mode is Premium" : p.why === "ai" ? "Adapt with AI is Premium" : "Unlock this recipe";
   const feats = [["spark", "Adapt any recipe with AI"], ["hat", "Cooking mode with timers"], ["book", "Every recipe, new ones weekly"], ["cal", "Planner and Smart list"]].map(f => '<div class="info-row"><span class="lead">' + ico(f[0]) + "</span><span>" + f[1] + "</span></div>").join("");
   return sheet(why, '<div class="mini">' + photo(r) + '<div class="body"><small>Premium recipe</small><b>' + esc(r.name) + '</b></div></div><div class="info-list">' + feats + '</div><p class="t-small ctr">7 days free, then €4.17 / month. Cancel anytime.</p>',
-    '<button class="btn black l block" data-a="tryprem" data-id="' + r.id + '" data-why="' + (p.why || "") + '">' + ico("lock", "sm") + 'Try Premium for free</button><button class="btn btn-ghost block" data-a="back">Maybe later</button>'); };
+    '<button class="btn btn-primary l block" data-a="tryprem" data-id="' + r.id + '" data-why="' + (p.why || "") + '">' + ico("lock", "sm") + 'Try Premium for free</button><button class="btn btn-ghost block" data-a="back">Maybe later</button>'); };
 ACT.tryprem = n => { S.premium = true; save(); const id = +n.dataset.id, why = n.dataset.why; stack.pop(); toast("Premium trial on (demo)"); if (why === "cook") go("cook", { id }); else if (why === "ai") { refresh(); go("s:ai", { id }); } else go("recipe", { id, tab: "ing" }); };
 ACT.premtoggle = () => { S.premium = !S.premium; save(); toast(S.premium ? "Demo: you are now Premium" : "Demo: you are now on the Free plan"); refresh(); };
 HOOK.me = el => { const n = $(".idc .body b", el); if (n) n.textContent = S.profile.name; const m = $(".idc .body span", el); if (m) m.textContent = S.profile.email;
@@ -838,7 +838,8 @@ function obClick(t, top) {
   if (/^Continue for free$/.test(tx)) { S.premium = false; save(); return obNext(); }
   if (/^Cook it now$/.test(tx)) return finishOnb("recipe", { id: 0, tab: "ing" });
   if (/^See all recipes$/.test(tx)) return finishOnb("recipes");
-  if (b.classList.contains("is-disabled") && !/Continue/.test(tx)) return;
+  if (b.classList.contains("is-disabled")) return toast("Enter the 6-digit code");
+  if (/^Resend code/.test(tx)) return toast("New code sent (demo)");
   obNext();
 }
 function setTile(x, on) { x.classList.toggle("on", on); const c = $("svg", x); if (on && !c) x.insertAdjacentHTML("beforeend", CHECK); else if (!on && c) c.remove(); }
@@ -847,15 +848,33 @@ OB.forEach((name, i) => {
     const sc = $(".ob", el) || $(".mqw", el);
     const top = $(".ob-top", el);
     const b = document.createElement("button"); b.className = "skip"; b.dataset.sk = "1"; b.textContent = "Skip onboarding";
-    if (top) { const old = $(".skip", top); if (old) old.remove(); top.appendChild(b); } else { b.classList.add("float"); (sc || el).appendChild(b); }
+    const mainSec = $(".ob-main", el);
+    if (top) { const old = $(".skip", top); if (old) old.parentNode.removeChild(old); top.appendChild(b); }
+    else if (mainSec) { let bar = $(".ob-top.sk-bar", mainSec); if (!bar) { bar = document.createElement("div"); bar.className = "ob-top sk-bar"; bar.innerHTML = '<span style="flex:1"></span>'; mainSec.insertBefore(bar, mainSec.firstChild); } bar.appendChild(b); }
+    else { b.classList.add("float"); (sc || el).appendChild(b); }
+    if (name === "Enter your code") otpSetup(el);
     if (name === "Creating your profile") timers.push(setTimeout(() => { if (cur().v === "ob" + i) obNext(); }, 3600));
     const nm = $("#v1-nm"); if (nm) nm.value = S.profile.name;
     $$(".ob-head h1", el).forEach(h => { h.innerHTML = h.innerHTML.replace("Emma", esc(S.profile.name)); });
   };
 });
 
+function otpSetup(el) {
+  const box = $(".otp", el); if (!box || $("input", box)) return;
+  const cells = $$("i", box), inp = document.createElement("input");
+  inp.type = "text"; inp.inputMode = "numeric"; inp.autocomplete = "one-time-code"; inp.maxLength = 6; inp.value = "772941";
+  inp.style.cssText = "position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0"; box.style.position = "relative"; box.appendChild(inp);
+  const btn = $(".ob-foot .btn-primary", el), res = $(".ob-foot .btn-ghost", el), p = $(".ob-body p.t-small", el);
+  const draw = () => { const v = inp.value.replace(/\D/g, "").slice(0, 6); inp.value = v; cells.forEach((c, i) => { c.textContent = v[i] || ""; c.classList.toggle("on", i === v.length && document.activeElement === inp); }); if (btn) btn.classList.toggle("is-disabled", v.length < 6); };
+  inp.addEventListener("input", draw); inp.addEventListener("focus", draw); inp.addEventListener("blur", draw);
+  if (res) { res.classList.remove("is-disabled"); res.textContent = "Resend code"; }
+  if (p) p.textContent = "Demo: the code is already filled in. Tap Continue.";
+  draw();
+}
+
 /* ---------- démarrage ---------- */
 window.__go = (v, p) => go(v, p || {});
+["01","02","03","04","05","06","07","08","09","10","11","12","13","14","15","16","17","18","19","20"].forEach(n => { const i = new Image(); i.src = "photos/p" + n + ".webp"; });
 addEventListener("load", () => { if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {}); });
 (function () {
   let seen = false; try { seen = sessionStorage.getItem("olto-seen") === "1"; } catch (e) {}
