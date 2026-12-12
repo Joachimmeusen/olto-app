@@ -1146,7 +1146,7 @@ V.ob18 = () => obScreen(18, "green", h1("Never forget<br>the groceries.", "xl") 
   obNote("Your grocery list is ready", "12 items for this week’s dinners.", .7) + obNote("Tonight: lemon chicken", "From your planner · 40 min.", 1.3) +
   '<p class="o2-sub a-up"' + d(1.8) + ">Your list and your plan, right on time.</p></div>", obDock("Turn on reminders", { second: "Not now" }));
 
-V.ob19 = () => obScreen(19, "pink", '<div class="o2-making"><div class="o2-fill">' + obLogo("ghost") + obLogo("full") + "</div>" + h1("Creating your<br>cook profile") +
+V.ob19 = () => obScreen(19, "pink", '<div class="o2-making"><div class="o2-write">' + obLogo("") + "</div>" + h1("Creating your<br>cook profile") +
   ["Matching your diet", "Filtering what you avoid", "Picking your first recipes"].map((l, n) => '<p class="a-up"' + d(.4 + n * .5) + '><i class="a-pop"' + d(1.1 + n * .75) + ">" + OBCHECK + "</i>" + l + "</p>").join("") + "</div>");
 
 V.ob20 = () => obScreen(20, "cream", h1("Everything’s<br>ready, " + esc(OBS().name || S.profile.name) + "!") + sub("Your first picks, chosen for you.") +
