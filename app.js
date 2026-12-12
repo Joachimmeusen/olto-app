@@ -847,7 +847,7 @@ V.list = () => {
   const checked = items.filter(i => i.done);
   const act = (a, ic, t, off) => '<button data-a="' + a + '"' + (off ? " disabled" : "") + ">" + ico(ic) + "<span>" + t + "</span></button>";
   const bar = '<div class="listbar">' + act("lclearall", "trash", "Clear list") + act("lclear", "check", "Remove checked", !done) + act("lshare", "share", "Share list") + "</div>";
-  return shell(tb + '<div class="prog"><div class="quota"><span><b style="color:var(--ink)">' + done + " of " + tot + '</b> in the basket</span><span class="bar"><i style="width:' + Math.round(100 * done / tot) + '%"></i></span></div></div><div class="addbar" data-a="go" data-v="s:list-new">' + ico("plus", "sm") + "<span>Add an item</span></div>" +
+  return shell('<div class="slhead">' + tb + '<div class="prog"><div class="quota"><span><b style="color:var(--ink)">' + done + " of " + tot + '</b> in the basket</span><span class="bar"><i style="width:' + Math.round(100 * done / tot) + '%"></i></span></div></div><div class="addbar" data-a="go" data-v="s:list-new">' + ico("plus", "sm") + "<span>Add an item</span></div></div>" +
     '<div class="sl-cols">' + aisles + "</div>" + (checked.length ? box("Done (" + checked.length + ")", checked) : "") + bar, "List");
 };
 /* La coche s'affiche d'abord, puis la ligne descend dans « Done ». */
