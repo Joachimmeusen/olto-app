@@ -226,6 +226,7 @@ function paint(kind) {
     else if (dir === "tab" && $(".nav", old) && $(".nav", el)) { const same = frameEntry && frameEntry.v === base.v; morphInto(old, html); const m = $(".main", old); if (m) { if (same) m.scrollTo({ top: 0, behavior: "smooth" }); else m.scrollTop = 0; } if (!same) { old.classList.add("reveal"); setTimeout(() => old.classList.remove("reveal"), 500); } frameEntry = base; frameIdx = i; HOOKS(old, top); return; }
     else if (dir === "pop") { view.insertBefore(el, old); el.classList.add("in-pop"); old.classList.add("out-pop"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-pop"); }, 390); }
     else if (dir === "push") { view.appendChild(el); el.classList.add("in-push"); old.classList.add("under"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-push"); }, 390); }
+    else if (dir.indexOf("ob-") === 0) { view.appendChild(el); el.classList.add(dir); busy(620); setTimeout(() => { old.remove(); el.classList.remove(dir); }, 610); }
     else { view.appendChild(el); el.classList.add("in-fade"); busy(320); setTimeout(() => { old.remove(); el.classList.remove("in-fade"); }, 310); }
     frame = el; frameEntry = base; frameIdx = i;
     const m = $(".main", el); if (m && base.sy) m.scrollTop = base.sy;
@@ -243,10 +244,10 @@ function go(v, p, o) {
   if (isSheet(v)) { if (o.swap && isSheet(cur().v)) stack[stack.length - 1] = e; else stack.push(e); return paint(); }
   if (o.reset) { const bothTabs = NAV.indexOf(v) >= 0 && NAV.indexOf(baseOf().e.v) >= 0; stack = [e]; kind = bothTabs ? "tab" : "fade"; }
   else if (o.replace) { stack[stack.length - 1] = e; kind = "fade"; }
-  else { if (SKEL[v] && !o.keep) { e.loading = true; e.ms = 380; } stack.push(e); kind = o.fade ? "fade" : "push"; }
+  else { if (SKEL[v] && !o.keep) { e.loading = true; e.ms = 380; } stack.push(e); kind = o.kind || (o.fade ? "fade" : "push"); }
   paint(kind);
 }
-const isAuto = e => /^ob\d+$/.test(e.v) && OB[+e.v.slice(2)] === "Creating your profile";
+const isAuto = e => /^ob\d+$/.test(e.v) && OBAUTO[+e.v.slice(2)] !== undefined;
 function back() { if (stack.length > 1) { const was = cur(); stack.pop(); while (stack.length > 1 && isAuto(cur())) stack.pop(); paint(isSheet(was.v) ? undefined : "pop"); } }
 function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; paint("pop"); }
 function refresh() { paint(); }
@@ -295,7 +296,7 @@ function meRow(n) {
   for (const k in m) if (t.indexOf(k) === 0) return go(m[k]); soon();
 }
 const RULES = {
-  open: [[".btn", null, () => { try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} S.onboarded ? go("home", {}, { reset: true }) : go("ob0"); }]],
+  open: [[".btn", null, () => { try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} S.onboarded ? go("home", {}, { reset: true }) : go("ob0", {}, { kind: "ob-wave" }); }]],
   me: [[".row", null, meRow]],
   profile: [[".btn", "Save", () => { const i = $$("input.input"); if (i[0] && i[0].value.trim()) S.profile.name = i[0].value.trim().split(" ")[0]; save(); toast("Profile saved"); back(); }]],
   diet: [[".chip", null, n => { const t = n.textContent.trim(), i = S.diet.indexOf(t); i < 0 ? S.diet.push(t) : S.diet.splice(i, 1); n.classList.toggle("on"); save(); }], [".btn", "Save", T("Preferences saved", "<")]],
@@ -319,7 +320,7 @@ const GLOBAL = [["[aria-label=Close]", null, "<"], ["[aria-label=Back]", null, "
 const match = (n, r) => n.matches(r[0]) && (!r[1] || n.textContent.trim().indexOf(r[1]) === 0);
 function staticClick(t) {
   const top = cur(), sheetOpen = $(".scrim");
-  if (top.v.indexOf("ob") === 0 && /^ob\d+$/.test(top.v)) { obClick(t, top); return obSave(top); }
+  if (/^ob\d+$/.test(top.v)) return obClick(t);
   for (let n = t; n && n !== view; n = n.parentElement) for (const L of [RULES[top.v] || [], GLOBAL]) for (const r of L) if (match(n, r)) return run(r[2], n);
   const b = t.closest(".btn,.row"); if (sheetOpen && b) return back();
   if (t.closest("button,.btn,.row,a,.circ")) soon();
@@ -680,7 +681,7 @@ ACT.premtoggle = () => { if (S.premium) S.hadPremium = true; S.premium = !S.prem
 HOOK.me = el => { const n = $(".idc .body b", el); if (n) n.textContent = S.profile.name; const m = $(".idc .body span", el); if (m) m.textContent = S.profile.email;
   const mn = $(".main", el); if (mn) mn.insertAdjacentHTML("beforeend", '<div class="demo-box"><b>Demo controls</b><button class="btn btn-soft block" data-a="premtoggle">Plan now: ' + (S.premium ? "Premium" : "Free") + ". Tap to switch</button><button class=\"btn btn-soft block\" data-a=\"replayonb\">Replay the onboarding</button><button class=\"btn btn-soft block\" data-a=\"newfree\">Become a brand-new free user</button></div>"); };
 ACT.newfree = () => { S.premium = S.hadPremium = false; save(); toast("Demo: new free account"); refresh(); };
-ACT.replayonb = () => { go("open", {}, { reset: true }); };
+ACT.replayonb = () => { S.onboarded = false; delete S.ob; save(); go("open", {}, { reset: true }); };
 
 /* ---------- Planner ---------- */
 const SLOTS = ["Breakfast", "Lunch", "Dinner", "Snack"];
@@ -970,97 +971,236 @@ ACT.ckrtag = n => { const keep = ($("#ckrv") || {}).value, a = UI.rtags, t = n.d
 ACT.ckpost = () => { const c = CK(), s = UI.rate || 5, tx = (($("#ckrv") || {}).value || "").trim() || UI.rtags.join(", "); S.ratings[c.id] = s; if (tx) (S.reviews[c.id] = S.reviews[c.id] || []).unshift({ s, tx }); save(); UI.rtags = []; UI.rate = 0; toast("Thanks, review posted"); ACT.ckfin(); };
 ACT.ckfin = () => { const id = CK() && CK().id; UI.ck = null; UI.rtags = []; go("recipe", { id: id == null ? 0 : id, tab: "ing" }, { reset: true }); };
 
-/* ---------- onboarding (écrans statiques + réponses vivantes) ---------- */
+/* ---------- onboarding : ob0..ob22 sont des écrans vivants (ce fichier), ob23 est le mur d'offre ---------- */
 const OB = DATA.onb;
-const OBMODE = { "Main goal": "one", "How often you cook": "one", "Diet": "none", "Allergies and foods to avoid": "multi", "Equipment": "multi", "Time": "one", "Cuisines": "multi" };
-const CHECK = '<svg class="ico sm" aria-hidden="true"><use href="#i-check"/></svg>';
-function finishOnb(to, p) { S.onboarded = true; save(); try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} go(to || "home", p || {}, { reset: true }); }
+const OBS = () => S.ob || (S.ob = {});
+const OBCHECK = '<svg class="o2-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+const OBAUTO = { 0: 2600, 1: 2900, 2: 2600, 3: 2600, 10: 4000, 11: 2800, 16: 3600, 19: 3600 };   // écrans qui passent seuls (ms)
+const OBSTEP = { 4: .08, 5: .15, 6: .23, 7: .31, 8: .39, 9: .47, 12: .55, 13: .63, 14: .7, 15: .77, 17: .85, 21: .93, 22: .96 };
+const OBTR = { 0: "wave", 1: "wave", 2: "wave", 3: "wave", 4: "wave", 10: "drop", 11: "wave", 16: "wave", 18: "drop", 19: "wave", 20: "drop", 23: "wave" };
+
+const pic = n => "photos/p" + n + ".webp";
+const d = s => ' style="--d:' + s + 's"';
+const h1 = (t, cls) => '<h1 class="o2-h a-up ' + (cls || "") + '"' + d(.15) + ">" + t + "</h1>";
+const sub = t => '<p class="o2-sub a-up"' + d(.3) + ">" + t + "</p>";
+const obLogo = cls => { const l = DATA.logo || { box: "0 0 1 1", d: "" }; return '<svg class="' + cls + '" viewBox="' + l.box + '" aria-label="Olto"><path fill="currentColor" fill-rule="evenodd" d="' + l.d + '"/></svg>'; };
+const sqCard = (n, name, delay) => '<div class="o2-card a-pop"' + d(delay) + '><img src="' + pic(n) + '" alt="">' + (name ? "<b>" + name + "</b>" : "") + "</div>";
+
+/* le bas de page : la bannière entière est le bouton */
+function obDock(label, o) {
+  o = o || {};
+  return '<div class="o2-dock' + (o.off ? " off" : "") + '">' +
+    '<svg class="o2-wave" viewBox="0 0 390 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14C50 0 100 0 150 12S250 28 300 16 365 4 390 10V30H0Z"/></svg>' +
+    '<button class="o2-go" data-a="obnext"><span>' + label + ' <i aria-hidden="true">→</i></span></button>' +
+    (o.second ? '<button class="o2-alt" data-a="obalt">' + o.second + "</button>" : "") + obLogo("o2-mini") + "</div>";
+}
+/* le haut : retour, trait d'avancement, passer (démo) */
+function obTop(i) {
+  const k = OBSTEP[i] * 100, prev = Object.keys(OBSTEP).map(Number).filter(n => n < i).pop(), from = prev === undefined ? 0 : OBSTEP[prev] * 100;
+  return '<div class="o2-top"><button class="o2-back" data-a="back" aria-label="Back">' + ico("chev-l") + "</button>" +
+    '<svg class="o2-line" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path class="rail" pathLength="100" d="M4 6C76 2 164 10 236 6"/><path class="fill" pathLength="100" d="M4 6C76 2 164 10 236 6" style="--from:' + from + ";stroke-dasharray:" + k + ' 200"/></svg>' +
+    '<button class="o2-skip" data-a="obskip">Skip</button></div>';
+}
+function obScreen(i, bg, body, dock) {
+  const auto = OBAUTO[i] !== undefined;
+  return '<div class="o2 o2-' + bg + (auto ? ' auto" data-a="obnext' : "") + '">' + (OBSTEP[i] !== undefined ? obTop(i) : "") + '<div class="o2-body">' + body + "</div>" + (dock || "") + "</div>";
+}
+const obDots = i => '<div class="o2-dots">' + [0, 1, 2, 3].map(k => "<i" + (k <= i ? ' class="on"' : "") + "></i>").join("") + "</div>";
+
+/* choix : data-k = réponse, data-v = valeur ; multi = plusieurs */
+const picked = (k, v) => { const x = OBS()[k]; return Array.isArray(x) ? x.indexOf(v) >= 0 : x === v; };
+const choice = (k, v, inner, cls, multi, delay) => '<button class="' + cls + (picked(k, v) ? " on" : "") + ' a-up" data-a="obpick" data-k="' + k + '" data-v="' + v + '"' + (multi ? ' data-m="1"' : "") + d(delay) + ' aria-pressed="' + picked(k, v) + '">' + inner + "</button>";
+
+/* 0 à 3 : les quatre pages d'argument */
+V.ob0 = () => obScreen(0, "red", obDots(0) + h1("Tired of<br>deciding what’s<br>for dinner?", "xl") +
+  '<div class="o2-scatter">' + sqCard("13", "", .6) + sqCard("03", "", .8) + sqCard("08", "", 1) +
+  [1, 2, 3, 4, 5].map(n => '<span class="o2-q q' + n + ' a-pop"' + d(1 + n * .1) + ">?</span>").join("") + "</div>");
+
+V.ob1 = () => {
+  let ticks = "";
+  for (let n = 0; n < 60; n++) { const a = n / 60 * 2 * Math.PI, r = n % 5 ? 140 : 146; ticks += "M" + (150 + Math.sin(a) * 134).toFixed(1) + " " + (150 - Math.cos(a) * 134).toFixed(1) + "L" + (150 + Math.sin(a) * r).toFixed(1) + " " + (150 - Math.cos(a) * r).toFixed(1); }
+  return obScreen(1, "green", obDots(1) + h1("Eat well without<br>living in the<br>kitchen.", "xl") +
+    '<div class="o2-timer"><svg viewBox="0 0 300 300" aria-hidden="true"><path class="tk" d="' + ticks + '"/><circle class="rail" cx="150" cy="150" r="112"/><circle class="run" cx="150" cy="150" r="112" pathLength="100"/></svg><b class="o2-count">Ready!</b></div>' +
+    '<p class="o2-foot a-up"' + d(1.3) + ">Dinners that fit your evening.</p>");
+};
+
+V.ob2 = () => obScreen(2, "pink", obDots(2) + h1("You’re in<br>the right<br>place.", "xxl left") +
+  '<svg class="o2-under" viewBox="0 0 180 12" aria-hidden="true"><path pathLength="100" d="M4 7C55 2 120 11 176 6"/></svg>' +
+  '<p class="o2-sub left a-up"' + d(.7) + ">Recipes picked around you.</p>" +
+  '<div class="o2-strip"><div>' + [["19", "Creamy tomato polenta"], ["06", "Grilled salmon salsa"], ["09", "Sweet potato burrata"], ["13", "Lemon chicken"]].map((c, n) => sqCard(c[0], c[1], .4 + n * .1)).join("") + "</div></div>");
+
+V.ob3 = () => obScreen(3, "cream", obDots(3) + h1("Plan once.<br>Eat well<br>all week.", "xl") +
+  '<div class="o2-week">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, n) => '<div class="a-pop"' + d(.5 + n * .08) + '><img class="a-fall" src="' + pic(["19", "13", "04", "08", "06", "02", "11"][n]) + '" alt=""' + d(.8 + n * .1) + "><b>" + day + "</b></div>").join("") + "</div>" +
+  '<svg class="o2-under wide" viewBox="0 0 342 12" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M4 6C110 1 230 11 338 6"/></svg>');
+
+/* 4 : prénom */
+V.ob4 = () => {
+  const n = OBS().name || "";
+  return obScreen(4, "paper", h1("Hello, cook!<br>What’s your name?", "left") +
+    '<div class="field a-up"' + d(.35) + '><label for="ob-name">First name</label><input id="ob-name" class="input" autocomplete="given-name" maxlength="30" value="' + esc(n) + '" placeholder="Your first name"></div>' +
+    '<p class="o2-hi">' + (n ? "Nice to meet you, " + esc(n) + "." : "") + "</p>", obDock("Continue", { off: !n }));
+};
+
+/* 5 : date de naissance, molettes */
+const OBM = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const obDob = () => OBS().dob || [14, 5, 1994];
+const obRange = (a, b) => Array.from({ length: b - a + 1 }, (_, n) => a + n);
+V.ob5 = () => {
+  const v = obDob(), cols = [["Day", obRange(1, 31), v[0] - 1], ["Month", OBM, v[1]], ["Year", obRange(1930, 2013), v[2] - 1930]];
+  return obScreen(5, "paper", h1("When were<br>you born?", "left") + sub("Just to check the app is right for you.") +
+    '<div class="o2-wheels a-up"' + d(.35) + ">" + cols.map((c, k) => "<div><span>" + c[0] + '</span><div class="o2-wheel" data-col="' + k + '" data-i="' + c[2] + '" role="listbox" aria-label="' + c[0] + '" tabindex="0">' + c[1].map((x, n) => "<i" + (n === c[2] ? ' class="on"' : Math.abs(n - c[2]) === 1 ? ' class="near"' : "") + ">" + x + "</i>").join("") + "</div></div>").join("") + "</div>", obDock("Continue"));
+};
+
+V.ob6 = () => obScreen(6, "paper", h1("What’s your<br>main goal?", "left") +
+  '<div class="o2-rows">' + ["Save time", "Eat healthier", "Build muscle", "Save money", "Cook for fun"].map((l, n) => choice("goal", l, "<span>" + l + "</span>" + OBCHECK, "o2-row", false, .25 + n * .07)).join("") + "</div>", obDock("Continue", { off: !OBS().goal }));
+
+const OBFEED = { "1 to 2": ["Good start!", "We’ll keep it easy."], "3 to 4": ["Great rhythm!", "A weekly plan pays off here."], "5 to 6": ["Impressive!", "Fresh ideas are on the way."], "7/7": ["Every night!", "A plan will save you hours."] };
+V.ob7 = () => {
+  const f = OBFEED[OBS().nights];
+  return obScreen(7, "paper", h1("How many nights<br>do you cook?", "left") +
+    '<div class="o2-rounds">' + Object.keys(OBFEED).map((l, n) => choice("nights", l, l, "o2-round", false, .25 + n * .07)).join("") + "</div>" +
+    '<div class="o2-slot">' + (f ? '<div class="o2-feed"><b>' + f[0] + "</b><span>" + f[1] + "</span></div>" : "") + "</div>", obDock("Continue", { off: !f }));
+};
+
+V.ob8 = () => obScreen(8, "paper", h1("Do you follow<br>a diet?", "left") + sub("Pick all that fit.") +
+  '<div class="o2-chips">' + ["High protein", "Low carb", "Keto", "Mediterranean", "Vegetarian", "Vegan", "Pescatarian", "Gluten-free", "Dairy-free", "No specific diet"].map((l, n) => choice("diets", l, (picked("diets", l) ? OBCHECK : "") + "<span>" + l + "</span>", "o2-chip", true, .25 + n * .04)).join("") + "</div>", obDock("Continue"));
+
+V.ob9 = () => obScreen(9, "paper", h1("Anything you<br>avoid?", "left") + sub("We’ll never show it to you.") +
+  '<div class="o2-grid3">' + ["Gluten", "Lactose", "Crustaceans", "Eggs", "Fish", "Soy", "Peanuts", "Tree nuts", "Celery", "Mustard", "Mollusks", "Sesame"].map((l, n) => choice("avoid", l, "<span>" + l + "</span>" + (picked("avoid", l) ? '<em aria-hidden="true">×</em>' : ""), "o2-al", true, .2 + n * .03)).join("") + "</div>", obDock("Continue"));
+
+V.ob10 = () => obScreen(10, "green", h1("Swap any<br>ingredient.", "xl") +
+  '<div class="o2-swap a-up"' + d(.4) + '><img src="' + pic("19") + '" alt="">' +
+  "<p><span>Polenta</span><span>150 g</span></p>" +
+  '<div class="o2-sw"><p class="was" aria-hidden="true"><span>Cream</span><em>Swap</em></p><p class="now"><span>Coconut cream<small>Dairy-free</small></span><span>150 ml</span></p></div>' +
+  "<p><span>Cherry tomatoes</span><span>300 g</span></p></div>" +
+  '<p class="o2-foot a-up"' + d(2.4) + ">Same recipe, your way.</p>");
+
+V.ob11 = () => obScreen(11, "pink", h1("Thousands of<br>recipes. New ones<br>every week.", "l") +
+  '<div class="o2-cols">' + [0, 1, 2].map(c => "<div>" + [0, 1, 2, 3, 4, 5].map(r => '<img src="' + pic(("0" + ((c * 6 + r) % 20 + 1)).slice(-2)) + '" alt="">').join("") + "</div>").join("") + "</div>");
+
+V.ob12 = () => obScreen(12, "paper", h1("What sounds<br>good?", "left") +
+  '<div class="o2-cui">' + [["Italian", "11"], ["Mexican", "18"], ["Asian", "20"], ["Middle Eastern", "01"], ["American", "14"], ["Greek", "09"]].map((c, n) => choice("cuisines", c[0], '<img src="' + pic(c[1]) + '" alt=""><b>' + c[0] + "</b>" + (picked("cuisines", c[0]) ? "<u>" + OBCHECK + "</u>" : ""), "o2-cu", true, .25 + n * .05)).join("") + "</div>", obDock("Continue"));
+
+const obMins = () => OBS().mins || 30;
+V.ob13 = () => obScreen(13, "paper", h1("How much time<br>on a weeknight?", "left") +
+  '<div class="o2-time a-up"' + d(.35) + '><b id="ob-min">' + obMins() + "</b><span>minutes</span>" +
+  '<input id="ob-mins" type="range" min="15" max="60" step="5" value="' + obMins() + '" aria-label="Minutes on a weeknight" style="--p:' + (obMins() - 15) / 45 * 100 + '%">' +
+  '<div class="o2-scale"><i>15</i><i>30</i><i>45</i><i>60</i></div></div>', obDock("Continue"));
+
+/* 14 : les personnes, un seul trait, elles se donnent la main */
+// un bonhomme, de la main gauche (0,74) à la main droite (60,74) : bras, tête, ventre, jambes, puis l'autre bras
+const obBody = [[6, 72], [14, 60], [21, 56], [24, 54], [27, 51], [28, 47], [12, 42], [12, 12], [30, 12], [48, 12], [48, 42], [32, 47], [33, 51], [36, 54], [39, 56], [44, 66], [44, 80], [40, 90], [41, 100], [42, 110], [43, 118], [44, 122], [52, 119], [50, 125], [38, 121], [36, 112], [33, 102], [30, 94], [27, 102], [24, 112], [22, 121], [10, 125], [8, 119], [16, 122], [17, 118], [18, 110], [19, 100], [20, 90], [16, 80], [16, 66], [21, 58], [26, 66], [30, 70], [36, 68], [39, 58], [45, 60], [52, 74], [60, 74]];
+const obPerson = x => "C" + obBody.map(q => (x + q[0]) + " " + q[1]).join(" ");
+const obPeople = () => OBS().people || 2;
+function obHands(n) {
+  let path = "M0 74";
+  for (let k = 0; k < n; k++) path += obPerson(k * 60);
+  return '<svg class="o2-hands" viewBox="-8 6 ' + (n * 60 + 16) + ' 126" role="img" aria-label="' + n + ' people holding hands"><path data-n="' + n + '" pathLength="100" style="stroke-width:' + (2.8 / Math.min(327 / (n * 60 + 16), 170 / 126)).toFixed(2) + '" d="' + path + '"/></svg>';
+}
+V.ob14 = () => {
+  const n = obPeople();
+  return obScreen(14, "paper", h1("Cooking for<br>how many?", "left") + sub("Recipes and lists scale with you.") +
+    '<div class="o2-people">' + obHands(n) + "</div>" +
+    '<p class="o2-count-l">' + (n > 5 ? "6 or more" : n) + (n === 1 ? " person" : " people") + "</p>" +
+    '<div class="o2-nums a-up"' + d(.35) + ">" + [1, 2, 3, 4, 5, 6].map(k => '<button data-a="obpeople" data-n="' + k + '"' + (k === n ? ' class="on" aria-pressed="true"' : "") + ">" + (k === 6 ? "6+" : k) + "</button>").join("") + "</div>", obDock("Continue"));
+};
+
+V.ob15 = () => obScreen(15, "paper", h1("What do you<br>cook with?", "left") +
+  '<div class="o2-chips two">' + ["Hob", "Oven", "Microwave", "Air fryer", "Slow cooker", "Blender", "Pressure cooker", "Grill"].map((l, n) => choice("gear", l, (picked("gear", l) ? OBCHECK : "") + "<span>" + l + "</span>", "o2-chip", true, .25 + n * .05)).join("") + "</div>", obDock("Continue"));
+
+const obRing = (val, big) => '<svg class="o2-ring" viewBox="0 0 108 108" style="--v:' + val * 100 + '"><circle class="rail" cx="54" cy="54" r="46"/><circle class="run" cx="54" cy="54" r="46" pathLength="100"/><text x="54" y="62">' + big + "</text></svg>";
+const obTile = (cls, title, inner, delay) => '<div class="o2-tile ' + cls + ' a-up"' + d(delay) + "><b>" + title + "</b>" + inner + "</div>";
+V.ob16 = () => obScreen(16, "green", h1("More than<br>recipes.", "xl") + '<div class="o2-bento">' +
+  obTile("t-plan", "Planner", '<div class="days">' + ["19", "06", "13", "09", "04", "02", "11"].map((p, n) => "<span>" + "MTWTFSS"[n] + '<img class="a-pop" src="' + pic(p) + '" alt=""' + d(.9 + n * .1) + "></span>").join("") + "</div>", .35) +
+  obTile("t-macros", "Macros", obRing(.72, "32g"), .5) + obTile("t-water", "Water", obRing(.8, "2.0L"), .6) +
+  obTile("t-list", "Smart list", ["Lemons", "Spinach", "Polenta"].map((l, n) => '<p><i class="a-pop"' + d(1.5 + n * .3) + ">" + OBCHECK + "</i>" + l + "</p>").join(""), .7) +
+  obTile("t-fast", "Fasting", obRing(.6, "14h"), .8) + "</div>");
+
+/* 17 : le trait rouge qui monte et dessine un petit « l » */
+V.ob17 = () => obScreen(17, "paper", h1("Help us make<br>it better?", "left") + sub("Anonymous usage stats. Never sold.") +
+  '<svg class="o2-l" viewBox="0 0 390 250" aria-hidden="true"><path pathLength="100" d="M18 226C62 224 108 216 140 194C166 176 190 140 182 122C175 108 156 116 152 140C147 172 158 196 182 194C218 191 244 160 274 122C304 84 334 46 372 20"/></svg>',
+  obDock("Allow usage analytics", { second: "No thanks" }));
+
+const obNote = (title, text, delay) => '<div class="o2-note a-fall"' + d(delay) + "><i>" + obLogo("") + "</i><div><b>" + title + "</b><span>" + text + "</span></div></div>";
+V.ob18 = () => obScreen(18, "green", h1("Never forget<br>the groceries.", "xl") + '<div class="o2-notes">' +
+  obNote("Your grocery list is ready", "12 items for this week’s dinners.", .7) + obNote("Tonight: lemon chicken", "From your planner · 40 min.", 1.3) +
+  '<p class="o2-sub a-up"' + d(1.8) + ">Your list and your plan, right on time.</p></div>", obDock("Turn on reminders", { second: "Not now" }));
+
+V.ob19 = () => obScreen(19, "pink", '<div class="o2-making"><div class="o2-fill">' + obLogo("ghost") + obLogo("full") + "</div>" + h1("Creating your<br>cook profile") +
+  ["Matching your diet", "Filtering what you avoid", "Picking your first recipes"].map((l, n) => '<p class="a-up"' + d(.4 + n * .5) + '><i class="a-pop"' + d(1.1 + n * .75) + ">" + OBCHECK + "</i>" + l + "</p>").join("") + "</div>");
+
+V.ob20 = () => obScreen(20, "cream", h1("Everything’s<br>ready, " + esc(OBS().name || S.profile.name) + "!") + sub("Your first picks, chosen for you.") +
+  '<div class="o2-picks">' + [["06", "Grilled salmon salsa"], ["13", "Lemon chicken"], ["09", "Sweet potato burrata"], ["04", "Meatball spinach soup"]].map((c, n) => sqCard(c[0], c[1], .5 + n * .12)).join("") + "</div>", obDock("Save my recipes"));
+
+const obMail = () => OBS().email || "";
+const obMailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+V.ob21 = () => obScreen(21, "paper", h1("Save your<br>recipes.", "left") + sub("No password. We email you a 6-digit code.") +
+  '<button class="btn btn-secondary l block gbtn a-up"' + d(.35) + ' data-a="obgoogle"><span class="gmark"></span>Continue with Google</button><div class="divider">or</div>' +
+  '<div class="field a-up"' + d(.45) + '><label for="ob-mail">Email</label><input id="ob-mail" class="input" type="email" autocomplete="email" value="' + esc(obMail()) + '" placeholder="you@example.com"></div>' +
+  '<button class="o2-opt' + (OBS().news ? " on" : "") + '" data-a="obnews" aria-pressed="' + !!OBS().news + '"><i>' + OBCHECK + "</i>Send me the weekly recipe by email</button>" +
+  '<p class="o2-legal">By continuing you accept the Terms and the Privacy Policy.</p>', obDock("Email me a code", { off: !obMailOk(obMail()) }));
+
+V.ob22 = () => obScreen(22, "paper", h1("Enter your<br>code.", "left") + sub("We sent a 6-digit code to " + esc(obMail() || S.profile.email) + ".") +
+  '<div class="otp a-up"' + d(.35) + ">" + "772941".split("").map(x => "<i>" + x + "</i>").join("") + "</div>" +
+  '<p class="o2-legal">The code works for 10 minutes. Demo: it is already filled in.</p>', obDock("Continue"));
+
+/* ---------- déroulement ---------- */
+function finishOnb() { S.onboarded = true; save(); try { sessionStorage.setItem("olto-seen", "1"); } catch (e) {} go("home", {}, { reset: true }); }
+function obGo(i) { go("ob" + i, {}, { kind: "ob-" + (OBTR[i] || "slide") }); }
 function obNext() {
-  const top = cur(), i = +top.v.slice(2), name = OB[i];
-  if (name === "Your name") { const v = ($("#v1-nm") || $("#nm") || {}).value; if (v && v.trim()) { S.profile.name = v.trim().split(" ")[0]; save(); } }
-  if (name === "Create your account") { const v = ($("#v1-em") || $("#em") || {}).value; if (v && v.trim()) { S.profile.email = v.trim(); save(); } }
+  const i = +cur().v.slice(2);
+  if (i === 4) { if (!OBS().name) return toast("Type your first name"); S.profile.name = OBS().name.split(" ")[0]; }
+  if (i === 6 && !OBS().goal) return toast("Pick your main goal");
+  if (i === 7 && !OBS().nights) return toast("Pick one");
+  if (i === 8) S.diet = (OBS().diets || []).filter(x => x !== "No specific diet");
+  if (i === 21) { if (!obMailOk(obMail())) return toast("Check your email address"); S.profile.email = obMail(); }
+  save();
   if (i + 1 >= OB.length) return finishOnb();
-  go("ob" + (i + 1));
+  obGo(i + 1);
 }
-function obClick(t, top) {
-  const i = +top.v.slice(2), name = OB[i], mode = OBMODE[name];
-  if (t.closest("[aria-label=Back]")) return back();
-  if (t.closest(".skip") && t.closest(".skip").dataset.sk) return finishOnb();
-  const tile = t.closest(".opt-tile");
-  if (tile) {
-    const g = tile.parentElement, on = !tile.classList.contains("on"), none = tile.classList.contains("none");
-    if (mode === "one" || none) $$(".opt-tile", g).forEach(x => setTile(x, false));
-    else $$(".opt-tile.none", g).forEach(x => setTile(x, false));
-    if (mode === "one") setTile(tile, true); else setTile(tile, none ? true : on);
-    return;
+ACT.obnext = () => obNext();
+ACT.obalt = () => obGo(+cur().v.slice(2) + 1);
+ACT.obskip = () => finishOnb();
+ACT.obgoogle = () => { toast("Signed in with Google (demo)"); obGo(23); };
+ACT.obnews = () => { OBS().news = !OBS().news; save(); refresh(); };
+ACT.obpick = n => {
+  const k = n.dataset.k, v = n.dataset.v, a = OBS();
+  if (!n.dataset.m) a[k] = v;
+  else {
+    let list = a[k] || [];
+    if (list.indexOf(v) >= 0) list = list.filter(x => x !== v);
+    else list = v === "No specific diet" ? [v] : list.filter(x => x !== "No specific diet").concat(v);
+    a[k] = list;
   }
-  const row = t.closest(".opt-row");
-  if (row) { $$(".opt-row", row.parentElement).forEach(x => { x.classList.remove("on"); const r = $(".radio", x); if (r) r.classList.remove("on"); const h = $(".num .hl", x); if (h) h.classList.remove("hl"); }); row.classList.add("on"); const r = $(".radio", row); if (r) r.classList.add("on"); const nb = $(".num span", row); if (nb) nb.classList.add("hl"); return; }
-  const cui = t.closest(".cui");
-  if (cui) { const on = cui.classList.toggle("on"); const c = $(".check", cui); if (on && !c) cui.insertAdjacentHTML("beforeend", '<span class="check" style="background:var(--green);border-color:var(--green);color:var(--ink)">' + CHECK + "</span>"); else if (!on && c) c.remove(); return; }
-  const np = t.closest(".numpick i");
-  if (np) { $$(".numpick i").forEach(x => x.classList.toggle("on", x === np)); const h = $(".ob-center .hl"); if (h) h.textContent = np.textContent + (np.textContent === "1" ? " person" : " people"); return; }
+  save(); refresh();
+};
+ACT.obpeople = n => { OBS().people = +n.dataset.n; save(); refresh(); };
+IN["ob-name"] = t => { OBS().name = t.value.trim(); save(); refresh(); };
+IN["ob-mail"] = t => { OBS().email = t.value.trim(); save(); refresh(); };
+IN["ob-mins"] = t => { OBS().mins = +t.value; save(); refresh(); };
+function obClick(t) {   // seul écran statique du parcours : le mur d'offre
   const pl = t.closest(".pl"); if (pl) { $$(".pl").forEach(x => { x.classList.toggle("on", x === pl); const r = $(".radio", x); if (r) r.classList.toggle("on", x === pl); }); return; }
-  const heart = t.closest(".rrow .circ"); if (heart) { heart.classList.toggle("on"); return; }
-  const chk = t.closest(".chk .check"); if (chk) { chk.classList.toggle("on"); return; }
-  const sw = t.closest(".sw,.switch"); if (sw) { sw.classList.toggle("on"); return; }
-  const b = t.closest(".btn,p.skip");
-  if (!b) return;
-  const tx = b.textContent.trim();
-  if (/free trial|Try Premium|Start my/i.test(tx)) { S.premium = S.hadPremium = true; save(); toast("Premium trial on (demo)"); return obNext(); }
-  if (/^Continue for free$/.test(tx)) { S.premium = false; save(); return obNext(); }
-  if (/^Cook it now$/.test(tx)) return finishOnb("recipe", { id: 0, tab: "ing" });
-  if (/^See all recipes$/.test(tx)) return finishOnb("recipes");
-  if (b.classList.contains("is-disabled")) return toast("Enter the 6-digit code");
-  if (/^Resend code/.test(tx)) return toast("New code sent (demo)");
-  obNext();
+  const b = t.closest(".btn,p.skip,[aria-label=Close]"); if (!b) return;
+  if (/free trial|Try Premium|Start my/i.test(b.textContent)) { S.premium = S.hadPremium = true; toast("Premium trial on (demo)"); } else S.premium = false;
+  finishOnb();
 }
-function setTile(x, on) { x.classList.toggle("on", on); const c = $("svg", x); if (on && !c) x.insertAdjacentHTML("beforeend", CHECK); else if (!on && c) c.remove(); }
-OB.forEach((name, i) => {
-  HOOK["ob" + i] = el => {
-    obRestore(el, "ob" + i);
-    const sc = $(".ob", el) || $(".mqw", el);
-    const top = $(".ob-top", el);
-    const b = document.createElement("button"); b.className = "skip"; b.dataset.sk = "1"; b.textContent = "Skip onboarding";
-    const mainSec = $(".ob-main", el);
-    if (top) { const old = $(".skip", top); if (old) old.parentNode.removeChild(old); top.appendChild(b); }
-    else if (mainSec) { let bar = $(".ob-top.sk-bar", mainSec); if (!bar) { bar = document.createElement("div"); bar.className = "ob-top sk-bar"; bar.innerHTML = '<span style="flex:1"></span>'; mainSec.insertBefore(bar, mainSec.firstChild); } bar.appendChild(b); }
-    else { b.classList.add("float"); (sc || el).appendChild(b); }
-    if (name === "Enter your code") otpSetup(el);
-    if (name === "Creating your profile") timers.push(setTimeout(() => { if (cur().v === "ob" + i) obNext(); }, 3600));
-    const nm = $("#v1-nm"); if (nm) nm.value = S.profile.name;
-    $$(".ob-head h1", el).forEach(h => { h.innerHTML = h.innerHTML.replace("Emma", esc(S.profile.name)); });
-  };
+
+/* Passage automatique, minuteur et molettes */
+Object.keys(OBAUTO).forEach(i => { HOOK["ob" + i] = () => { timers.push(setTimeout(() => { if (cur().v === "ob" + i) obNext(); }, OBAUTO[i])); }; });
+HOOK.ob1 = el => {
+  const b = $(".o2-count", el); let left = 30; b.textContent = left; b.classList.add("num");
+  const tick = setInterval(() => { if (--left > 0) b.textContent = left; else { b.textContent = "Ready!"; b.classList.remove("num"); clearInterval(tick); } }, 50);
+  timers.push(tick, setTimeout(() => { if (cur().v === "ob1") obNext(); }, OBAUTO[1]));
+};
+HOOK.ob5 = el => $$(".o2-wheel", el).forEach(w => {
+  if (w.dataset.ready) return; w.dataset.ready = "1";
+  const H = 52; w.scrollTop = +w.dataset.i * H;
+  w.addEventListener("scroll", () => {
+    const n = Math.round(w.scrollTop / H), k = +w.dataset.col, v = obDob().slice();
+    Array.from(w.children).forEach((x, j) => { x.className = j === n ? "on" : Math.abs(j - n) === 1 ? "near" : ""; });
+    v[k] = k === 0 ? n + 1 : k === 1 ? n : 1930 + n; OBS().dob = v; save();
+  }, { passive: true });
 });
-
-function otpSetup(el) {
-  const box = $(".otp", el); if (!box || $("input", box)) return;
-  const cells = $$("i", box), inp = document.createElement("input");
-  inp.type = "text"; inp.inputMode = "numeric"; inp.autocomplete = "one-time-code"; inp.maxLength = 6; inp.value = "772941";
-  inp.style.cssText = "position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0"; box.style.position = "relative"; box.appendChild(inp);
-  const btn = $(".ob-foot .btn-primary", el), res = $(".ob-foot .btn-ghost", el), p = $(".ob-body p.t-small", el);
-  const draw = () => { const v = inp.value.replace(/\D/g, "").slice(0, 6); inp.value = v; cells.forEach((c, i) => { c.textContent = v[i] || ""; c.classList.toggle("on", i === v.length && document.activeElement === inp); }); if (btn) btn.classList.toggle("is-disabled", v.length < 6); };
-  inp.addEventListener("input", draw); inp.addEventListener("focus", draw); inp.addEventListener("blur", draw);
-  if (res) { res.classList.remove("is-disabled"); res.textContent = "Resend code"; }
-  if (p) p.textContent = "Demo: the code is already filled in. Tap Continue.";
-  draw();
-}
-
-/* Les réponses cochées sont gardées quand on revient en arrière */
-const OBSEL = ".opt-tile,.opt-row,.cui,.numpick i,.pl,.rrow .circ,.chk .check,.sw,.switch";
-UI.obs = {};
-function obSave(top) { if (cur() !== top || !frame) return; UI.obs[top.v] = $$(OBSEL, frame).map(x => x.classList.contains("on") ? 1 : 0); }
-function obRestore(el, v) {
-  const snap = UI.obs[v]; if (!snap) return;
-  $$(OBSEL, el).forEach((x, i) => {
-    const on = !!snap[i]; if (x.classList.contains("on") === on) return;
-    if (x.classList.contains("opt-tile")) return setTile(x, on);
-    x.classList.toggle("on", on);
-    if (x.classList.contains("cui")) { const c = $(".check", x); if (on && !c) x.insertAdjacentHTML("beforeend", '<span class="check" style="background:var(--green);border-color:var(--green);color:var(--ink)">' + CHECK + "</span>"); else if (!on && c) c.remove(); }
-    else if (x.classList.contains("opt-row") || x.classList.contains("pl")) { const r = $(".radio", x); if (r) r.classList.toggle("on", on); const nb = $(".num span", x); if (nb) nb.classList.toggle("hl", on); }
-    else if (x.matches(".numpick i") && on) { const h = $(".ob-center .hl", el); if (h) h.textContent = x.textContent + (x.textContent === "1" ? " person" : " people"); }
-  });
-}
 
 /* ---------- Premium : les gabarits des maquettes (fiche verrouillée, popup par fonction, mur d'offre) ---------- */
 const checks = list => "<ul>" + list.map(t => "<li>" + ico("check", "sm") + t + "</li>").join("") + "</ul>";
