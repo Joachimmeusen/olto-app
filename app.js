@@ -118,8 +118,8 @@ function addDrink(k, ml, name) {
 }
 
 /* ---------- recherche et filtres ---------- */
-const UI = { chip: { recipes: 0, category: 0, results: 0 }, fil: [], sort: "Popular", coll: 0, q: "", dsel: { k: "Water", ml: 250 }, tab: "ing", cat: "Pasta" };
-const CHIPS = { recipes: ["All", "Dinner", "Under 30 min", "High protein", "Vegetarian", "One-pot"], category: ["All", "Under 30 min", "One-pot", "Vegetarian", "High protein"], results: ["All", "Under 30 min", "High protein", "Free only"] };
+const UI = { chip: { all: 0, category: 0, results: 0 }, fil: [], sort: "Popular", coll: 0, q: "", dsel: { k: "Water", ml: 250 }, tab: "ing", cat: "Pasta" };
+const CHIPS = { category: ["All", "Under 30 min", "One-pot", "Vegetarian", "High protein"], results: ["All", "Under 30 min", "High protein", "Free only"] };
 function chipPass(r, label) {
   switch (label) {
     case "Dinner": return r.meal === "Dinner"; case "Under 30 min": return r.mins <= 30; case "High protein": return r.tags.indexOf("High protein") >= 0;
@@ -156,7 +156,7 @@ const isSheet = v => v.indexOf("s:") === 0;
 const cur = () => stack[stack.length - 1];
 const NAV = ["home", "recipes", "planner", "list"];
 function viewHtml(v, p) { if (V[v]) return V[v](p || {}); if (SCREENS[v]) return SCREENS[v]; return '<div class="app"><main class="main"><h1 class="t-h1">Missing</h1><p>' + esc(v) + "</p></main></div>"; }
-const SKEL = { home: 1, recipes: 1, recipe: 1, category: 1, saved: 1, planner: 1, list: 1, drinks: 1, me: 1, plan: 1 };
+const SKEL = { home: 1, recipes: 1, recipe: 1, category: 1, all: 1, browse: 1, saved: 1, planner: 1, list: 1, drinks: 1, me: 1, plan: 1 };
 const sk = (w, h, r, m) => '<div class="skel" style="width:' + w + ";height:" + h + "px;border-radius:" + (r == null ? 10 : r) + "px;flex:none" + (m ? ";margin:" + m : "") + '"></div>';
 function skeleton(v) {
   if (v === "recipe") return '<div class="app"><main class="main" style="padding:0;gap:14px;display:flex;flex-direction:column">' + sk("100%", 300, 0) + '<div style="padding:0 20px;display:grid;gap:12px;justify-items:center">' + sk("70%", 30, 12) + sk("45%", 16) + sk("90%", 14) + sk("80%", 14) + '<div style="display:flex;gap:10px;width:100%">' + sk("33%", 58, 18) + sk("33%", 58, 18) + sk("33%", 58, 18) + "</div>" + sk("100%", 48, 24) + [1, 2, 3, 4].map(() => sk("100%", 22)).join("") + "</div></main>" + navHtml("Recipes") + "</div>";
@@ -405,10 +405,51 @@ ACT.goal = n => { S.goal = Math.max(1000, Math.min(4000, S.goal + +n.dataset.d))
 
 /* ---------- Recipes ---------- */
 const filBar = () => UI.fil.length ? '<div class="cnt-line"><span><b>' + applyFil(RECIPES).length + " recipes</b> · " + UI.fil.map(esc).join(", ") + '</span><a data-a="filclear" style="text-decoration:underline">Clear</a></div>' : "";
+/* Classements de la page Recipes (exemples : au backend, ces champs viennent de la base et du back-office). */
+const CUISINE = { Italian: [0, 6, 11], Mexican: [19], Asian: [5], Mediterranean: [3, 7] };
+const INGR = { Salmon: /salmon/i, Chicken: /chicken(?! (stock|broth))/i, Eggs: /\beggs?\b/i, Pasta: /pappardelle|macaroni|spaghetti|penne|\bpasta\b|soba|\bmac\b/i, Chocolate: /chocolate/i };
+const tagged = t => RECIPES.filter(r => r.tags.indexOf(t) >= 0);
+const COLLECTIONS = { "Cosy winter bowls": () => RECIPES.filter(r => r.cat === "Soups" || r.cat === "Pasta"), "Weeknight winners": () => tagged("Easy"), "Sweet weekend": () => RECIPES.filter(r => r.meal === "Snacks" || r.meal === "Dessert") };
+const DIETS = ["High protein", "Vegetarian", "Healthy", "Budget friendly"];
+const NEW_IDS = [19, 13, 16, 11];
+const BROWSE = {
+  time: v => ({ title: v + " min or less", list: RECIPES.filter(r => r.mins <= +v) }),
+  coll: v => ({ title: v, list: COLLECTIONS[v]() }),
+  diet: v => ({ title: v, list: tagged(v) }),
+  world: v => ({ title: v, list: CUISINE[v].map(i => RID[i]) }),
+  ingr: v => ({ title: v, list: RECIPES.filter(r => INGR[v].test(r.name) || r.ing.some(i => INGR[v].test(i.name))) }),
+  new: () => ({ title: "New this week", list: NEW_IDS.map(i => RID[i]) })
+};
+const recipeCount = n => n + (n === 1 ? " recipe" : " recipes");
+const goBrowse = (k, v) => ' data-a="go" data-v="browse" data-p=\'' + JSON.stringify({ k, v }) + "'";
+const allChips = on => '<div class="chips">' + ["All recipes"].concat(CATS).map((t, i) => '<span class="chip' + (i === on ? " on" : "") + '" data-a="allchip" data-i="' + i + '">' + t + "</span>").join("") + "</div>";
+const psec = (title, body, more) => '<section class="ps"><div class="sh">' + title + (more || "") + "</div>" + body + "</section>";
+/* Une tuile de temps : la mosaïque montre des recettes propres à sa tranche, la liste prend tout ce qui est en dessous. */
+const timeTile = (max, min, cls) => '<div class="tt ' + cls + '"' + goBrowse("time", String(max)) + ">" + RECIPES.filter(r => r.mins > min && r.mins <= max).slice(0, 4).map(r => photo(r)).join("") + "<b>" + max + "<small>min or less</small></b></div>";
 V.recipes = () => {
-  const list = sortList(applyFil(RECIPES).filter(r => chipPass(r, CHIPS.recipes[UI.chip.recipes])));
-  return shell(topbar("Recipes") + searchbar("Search recipes", { filt: true }) + chipsH(CHIPS.recipes, UI.chip.recipes, "recipes") + '<div class="cats">' + CATS.map(c => '<div class="cat" data-a="go" data-v="category" data-p=\'{"c":"' + c + '"}\'>' + photo(catRecipe(c)) + "<i>" + c + "</i></div>").join("") + "</div>" +
-    filBar() + '<div class="sh">' + (UI.chip.recipes || UI.fil.length ? list.length + " recipes" : "All recipes") + "</div>" + (list.length ? grid(list) : empty("search", "Nothing matches", "Try removing a filter.")), "Recipes");
+  const fancy = '<div class="cats">' + CATS.map(c => '<div class="cat" data-a="go" data-v="category" data-p=\'{"c":"' + c + '"}\'>' + photo(catRecipe(c)) + "<i>" + c + "</i></div>").join("") + "</div>";
+  const time = '<div class="tmos">' + timeTile(20, 0, "big") + timeTile(30, 20, "") + timeTile(45, 30, "") + "</div>";
+  const colls = '<div class="hrow colls">' + Object.keys(COLLECTIONS).map((name, i) => { const list = COLLECTIONS[name](); return '<div class="clc"' + goBrowse("coll", name) + ">" + photo(list[i ? 1 : 0]) + "<i><b>" + name + "</b><small>" + recipeCount(list.length) + "</small></i></div>"; }).join("") + "</div>";
+  const diet = '<div class="diet">' + DIETS.map((t, i) => '<div class="dtile"' + goBrowse("diet", t) + "><b>" + t + "<small>" + recipeCount(tagged(t).length) + "</small></b>" + photo(tagged(t)[[0, 3, 2, 3][i]]) + "</div>").join("") + "</div>";
+  const world = '<div class="hrow world">' + Object.keys(CUISINE).map(k => '<div class="wd"' + goBrowse("world", k) + ">" + photo(RID[CUISINE[k][0]]) + "<i>" + k + "</i></div>").join("") + "</div>";
+  const ingr = '<div class="hrow ingr">' + Object.keys(INGR).map(k => '<div class="ig"' + goBrowse("ingr", k) + ">" + photo(BROWSE.ingr(k).list[0]) + "<span>" + k + "</span></div>").join("") + "</div>";
+  const fresh = '<div class="hrow bigrow">' + NEW_IDS.map(i => hcard(RID[i])).join("") + "</div>";
+  return shell('<div class="browse">' + topbar("Recipes") + searchbar("Search recipes", { filt: true }) + allChips(-1) +
+    psec("What do you fancy?", fancy) + psec("How much time do you have?", time) + psec("Collections", colls) + psec("Eat your way", diet) +
+    psec("Around the world", world) + psec("Start from an ingredient", ingr) + psec("New this week", fresh, "<a" + goBrowse("new", "") + ">See all</a>") +
+    '<button class="btn btn-soft l block" data-a="allchip" data-i="0">See all ' + RECIPES.length + " recipes</button></div>", "Recipes");
+};
+V.all = () => {
+  const cat = CATS[UI.chip.all - 1], list = sortList(applyFil(RECIPES).filter(r => !cat || r.cat === cat));
+  return shell('<div class="alltop">' + topbar("All recipes", { back: true }) + "</div>" + searchbar("Search recipes", { filt: true }) + allChips(UI.chip.all) + filBar() +
+    '<div class="cnt-line"><span><b>' + recipeCount(list.length) + "</b></span><span>Sort: " + UI.sort + "</span></div>" + (list.length ? grid(list) : empty("search", "Nothing matches", "Try removing a filter.")), "Recipes");
+};
+ACT.allchip = n => { UI.chip.all = +n.dataset.i; if (cur().v === "all") refresh(); else go("all"); };
+/* La puce choisie reste visible, même en bout de rangée. */
+HOOK.all = el => { const c = $(".chips .chip.on", el); if (c) c.parentElement.scrollLeft += c.getBoundingClientRect().left - c.parentElement.getBoundingClientRect().left - 20; };
+V.browse = p => {
+  const b = BROWSE[p.k](p.v), list = sortList(b.list);
+  return shell('<div class="alltop">' + topbar(b.title, { back: true }) + "</div>" + '<div class="cnt-line"><span><b>' + recipeCount(list.length) + "</b></span><span>Sort: " + UI.sort + "</span></div>" + grid(list), "Recipes");
 };
 ACT.filclear = () => { UI.fil = []; refresh(); };
 V.category = p => {
@@ -423,7 +464,7 @@ V["s:filters"] = () => {
 };
 ACT.fil = n => { const f = n.dataset.f, i = UI.fil.indexOf(f); i < 0 ? UI.fil.push(f) : UI.fil.splice(i, 1); refresh(); };
 ACT.sort = n => { UI.sort = n.dataset.s; refresh(); };
-ACT.filshow = () => { closeSheets(); refresh(); };
+ACT.filshow = () => { closeSheets(); if (cur().v === "recipes" && UI.fil.length) { UI.chip.all = 0; go("all"); } };
 
 /* ---------- Search ---------- */
 function searchResults(q) {
