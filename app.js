@@ -173,6 +173,27 @@ function skeleton(v) {
   return shell('<div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">' + sk("46%", 32, 12) + '<div style="display:flex;gap:8px">' + sk("40px", 40, 99) + sk("40px", 40, 99) + "</div></div>" + sk("100%", 120, 22) + row +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">' + card + card + card + card + "</div>", { home: "Home", planner: "Planner", list: "List" }[v] || "Recipes");
 }
+/* --- Passages de l'onboarding : entre deux questions le contenu glisse, sinon une vague (ou le cercle) recouvre l'écran. */
+function obPass(old, el, dir) {
+  view.appendChild(el);
+  const paper = x => !!x.querySelector(".o2-paper"), slide = (dir === "ob-slide" || dir === "ob-back") && paper(old) && paper(el);
+  const kind = slide ? dir : dir === "ob-drop" ? dir : "ob-wave";
+  const ms = slide ? 640 : kind === "ob-drop" ? 560 : 900;
+  el.classList.add(kind);
+  if (slide) { el.classList.add("ob-over", "ob-quiet"); old.classList.add("ob-under"); if (dir === "ob-back") old.classList.add("back"); }
+  const wave = kind === "ob-wave" ? waveIn(el, ms) : null;
+  busy(ms);
+  setTimeout(() => { old.remove(); el.classList.remove(kind, "ob-over"); if (wave) wave.cancel(); }, ms - 10);
+}
+/* la même vague que le bas de page, qui monte en s'amplifiant puis s'aplanit */
+function waveIn(el, ms) {
+  if (!el.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const w = el.offsetWidth, h = el.offsetHeight, x = n => (n * w / 390).toFixed(1);
+  const shape = (y, k) => { const a = (y + 12 * k).toFixed(1), b = (y - 14 * k).toFixed(1); y = y.toFixed(1);
+    return 'path("M0 ' + y + "C" + x(28) + " " + y + " " + x(46) + " " + a + " " + x(92) + " " + a + "C" + x(140) + " " + a + " " + x(148) + " " + b + " " + x(195) + " " + b + "C" + x(242) + " " + b + " " + x(250) + " " + a + " " + x(298) + " " + a + "C" + x(344) + " " + a + " " + x(362) + " " + y + " " + w + " " + y + "L" + w + " " + h + "L0 " + h + 'Z")'; };
+  return el.animate([{ clipPath: shape(h + 30, 1) }, { clipPath: shape(h * .5, 2.6), offset: .5 }, { clipPath: shape(-50, 1) }], { duration: ms, easing: "cubic-bezier(.45,0,.25,1)", fill: "both" });
+}
+
 /* --- Moteur d'affichage -------------------------------------------------------
    Principe : un écran = un cadre (.scr) qui reste en place. Quand l'état change, on COMPARE le nouveau HTML
    au DOM existant et on ne touche que ce qui a changé (morph). Rien n'est rechargé : le défilement, le focus,
@@ -226,7 +247,7 @@ function paint(kind) {
     else if (dir === "tab" && $(".nav", old) && $(".nav", el)) { const same = frameEntry && frameEntry.v === base.v; morphInto(old, html); const m = $(".main", old); if (m) { if (same) m.scrollTo({ top: 0, behavior: "smooth" }); else m.scrollTop = 0; } if (!same) { old.classList.add("reveal"); setTimeout(() => old.classList.remove("reveal"), 500); } frameEntry = base; frameIdx = i; HOOKS(old, top); return; }
     else if (dir === "pop") { view.insertBefore(el, old); el.classList.add("in-pop"); old.classList.add("out-pop"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-pop"); }, 390); }
     else if (dir === "push") { view.appendChild(el); el.classList.add("in-push"); old.classList.add("under"); busy(400); setTimeout(() => { old.remove(); el.classList.remove("in-push"); }, 390); }
-    else if (dir.indexOf("ob-") === 0) { view.appendChild(el); el.classList.add(dir); busy(620); setTimeout(() => { old.remove(); el.classList.remove(dir); }, 610); }
+    else if (dir.indexOf("ob-") === 0) obPass(old, el, dir);
     else { view.appendChild(el); el.classList.add("in-fade"); busy(320); setTimeout(() => { old.remove(); el.classList.remove("in-fade"); }, 310); }
     frame = el; frameEntry = base; frameIdx = i;
     const m = $(".main", el); if (m && base.sy) m.scrollTop = base.sy;
@@ -248,7 +269,7 @@ function go(v, p, o) {
   paint(kind);
 }
 const isAuto = e => /^ob\d+$/.test(e.v) && OBAUTO[+e.v.slice(2)] !== undefined;
-function back() { if (stack.length > 1) { const was = cur(); stack.pop(); while (stack.length > 1 && isAuto(cur())) stack.pop(); paint(isSheet(was.v) ? undefined : "pop"); } }
+function back() { if (stack.length > 1) { const was = cur(); stack.pop(); while (stack.length > 1 && isAuto(cur())) stack.pop(); paint(isSheet(was.v) ? undefined : /^ob\d/.test(was.v) && /^ob\d/.test(cur().v) ? "ob-back" : "pop"); } }
 function backTo(v) { const i = stack.map(x => x.v).lastIndexOf(v); if (i < 0) return go(v, {}, { reset: true }); stack.length = i + 1; paint("pop"); }
 function refresh() { paint(); }
 function closeSheets() { while (stack.length > 1 && isSheet(cur().v)) stack.pop(); paint(); }
@@ -320,7 +341,6 @@ const GLOBAL = [["[aria-label=Close]", null, "<"], ["[aria-label=Back]", null, "
 const match = (n, r) => n.matches(r[0]) && (!r[1] || n.textContent.trim().indexOf(r[1]) === 0);
 function staticClick(t) {
   const top = cur(), sheetOpen = $(".scrim");
-  if (/^ob\d+$/.test(top.v)) return obClick(t);
   for (let n = t; n && n !== view; n = n.parentElement) for (const L of [RULES[top.v] || [], GLOBAL]) for (const r of L) if (match(n, r)) return run(r[2], n);
   const b = t.closest(".btn,.row"); if (sheetOpen && b) return back();
   if (t.closest("button,.btn,.row,a,.circ")) soon();
@@ -986,13 +1006,14 @@ const sub = t => '<p class="o2-sub a-up"' + d(.3) + ">" + t + "</p>";
 const obLogo = cls => { const l = DATA.logo || { box: "0 0 1 1", d: "" }; return '<svg class="' + cls + '" viewBox="' + l.box + '" aria-label="Olto"><path fill="currentColor" fill-rule="evenodd" d="' + l.d + '"/></svg>'; };
 const sqCard = (n, name, delay) => '<div class="o2-card a-pop"' + d(delay) + '><img src="' + pic(n) + '" alt="">' + (name ? "<b>" + name + "</b>" : "") + "</div>";
 
-/* le bas de page : la bannière entière est le bouton */
+/* le bas de page : une vague symétrique, le bouton rouge, rien d'autre */
+const OBWAVE = "M0 18C28 18 46 30 92 30C140 30 148 4 195 4C242 4 250 30 298 30C344 30 362 18 390 18V36H0Z";
 function obDock(label, o) {
   o = o || {};
   return '<div class="o2-dock' + (o.off ? " off" : "") + '">' +
-    '<svg class="o2-wave" viewBox="0 0 390 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14C50 0 100 0 150 12S250 28 300 16 365 4 390 10V30H0Z"/></svg>' +
-    '<button class="o2-go" data-a="obnext"><span>' + label + ' <i aria-hidden="true">→</i></span></button>' +
-    (o.second ? '<button class="o2-alt" data-a="obalt">' + o.second + "</button>" : "") + obLogo("o2-mini") + "</div>";
+    '<svg class="o2-wave" viewBox="0 0 390 36" preserveAspectRatio="none" aria-hidden="true"><path d="' + OBWAVE + '"/></svg>' +
+    '<button class="o2-go" data-a="obnext">' + label + "</button>" +
+    (o.second ? '<button class="o2-alt" data-a="obalt">' + o.second + "</button>" : "") + "</div>";
 }
 /* le haut : retour, trait d'avancement, passer (démo) */
 function obTop(i) {
@@ -1013,8 +1034,8 @@ const choice = (k, v, inner, cls, multi, delay) => '<button class="' + cls + (pi
 
 /* 0 à 3 : les quatre pages d'argument */
 V.ob0 = () => obScreen(0, "red", obDots(0) + h1("Tired of<br>deciding what’s<br>for dinner?", "xl") +
-  '<div class="o2-scatter">' + sqCard("13", "", .6) + sqCard("03", "", .8) + sqCard("08", "", 1) +
-  [1, 2, 3, 4, 5].map(n => '<span class="o2-q q' + n + ' a-pop"' + d(1 + n * .1) + ">?</span>").join("") + "</div>");
+  '<div class="o2-scatter">' + sqCard("13", "", .2) + sqCard("03", "", .35) + sqCard("08", "", .5) +
+  [1, 2, 3].map(n => '<span class="o2-q q' + n + ' a-pop"' + d(.65 + n * .12) + ">?</span>").join("") + "</div>");
 
 V.ob1 = () => {
   let ticks = "";
@@ -1030,8 +1051,7 @@ V.ob2 = () => obScreen(2, "pink", obDots(2) + h1("You’re in<br>the right<br>pl
   '<div class="o2-strip"><div>' + [["19", "Creamy tomato polenta"], ["06", "Grilled salmon salsa"], ["09", "Sweet potato burrata"], ["13", "Lemon chicken"]].map((c, n) => sqCard(c[0], c[1], .4 + n * .1)).join("") + "</div></div>");
 
 V.ob3 = () => obScreen(3, "cream", obDots(3) + h1("Plan once.<br>Eat well<br>all week.", "xl") +
-  '<div class="o2-week">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, n) => '<div class="a-pop"' + d(.5 + n * .08) + '><img class="a-fall" src="' + pic(["19", "13", "04", "08", "06", "02", "11"][n]) + '" alt=""' + d(.8 + n * .1) + "><b>" + day + "</b></div>").join("") + "</div>" +
-  '<svg class="o2-under wide" viewBox="0 0 342 12" preserveAspectRatio="none" aria-hidden="true"><path pathLength="100" d="M4 6C110 1 230 11 338 6"/></svg>');
+  '<div class="o2-week">' + ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, n) => '<div class="a-pop"' + d(.5 + n * .08) + '><img class="a-pop" src="' + pic(["19", "13", "04", "08", "06", "02", "11"][n]) + '" alt=""' + d(.8 + n * .1) + "><b>" + day + "</b></div>").join("") + "</div>");
 
 /* 4 : prénom */
 V.ob4 = () => {
@@ -1087,15 +1107,15 @@ V.ob13 = () => obScreen(13, "paper", h1("How much time<br>on a weeknight?", "lef
   '<input id="ob-mins" type="range" min="15" max="60" step="5" value="' + obMins() + '" aria-label="Minutes on a weeknight" style="--p:' + (obMins() - 15) / 45 * 100 + '%">' +
   '<div class="o2-scale"><i>15</i><i>30</i><i>45</i><i>60</i></div></div>', obDock("Continue"));
 
-/* 14 : les personnes, un seul trait, elles se donnent la main */
-// un bonhomme, de la main gauche (0,74) à la main droite (60,74) : bras, tête, ventre, jambes, puis l'autre bras
-const obBody = [[6, 72], [14, 60], [21, 56], [24, 54], [27, 51], [28, 47], [12, 42], [12, 12], [30, 12], [48, 12], [48, 42], [32, 47], [33, 51], [36, 54], [39, 56], [44, 66], [44, 80], [40, 90], [41, 100], [42, 110], [43, 118], [44, 122], [52, 119], [50, 125], [38, 121], [36, 112], [33, 102], [30, 94], [27, 102], [24, 112], [22, 121], [10, 125], [8, 119], [16, 122], [17, 118], [18, 110], [19, 100], [20, 90], [16, 80], [16, 66], [21, 58], [26, 66], [30, 70], [36, 68], [39, 58], [45, 60], [52, 74], [60, 74]];
-const obPerson = x => "C" + obBody.map(q => (x + q[0]) + " " + q[1]).join(" ");
+/* 14 : les personnes, elles se donnent la main */
+// par personne (60 de large) : la main gauche, la tête en boucle, la main droite, puis le corps
+const obArms = x => "C" + [x + 12, 78, x + 18, 62, x + 30, 62, x + 48, 62, x + 48, 30, x + 30, 30, x + 12, 30, x + 12, 62, x + 30, 62, x + 42, 62, x + 48, 78, x + 60, 78].join(" ");
+const obTorso = x => "M" + (x + 16) + " 112C" + [x + 16, 80, x + 21, 63, x + 30, 63, x + 39, 63, x + 44, 80, x + 44, 112].join(" ");
 const obPeople = () => OBS().people || 2;
 function obHands(n) {
-  let path = "M0 74";
-  for (let k = 0; k < n; k++) path += obPerson(k * 60);
-  return '<svg class="o2-hands" viewBox="-8 6 ' + (n * 60 + 16) + ' 126" role="img" aria-label="' + n + ' people holding hands"><path data-n="' + n + '" pathLength="100" style="stroke-width:' + (2.8 / Math.min(327 / (n * 60 + 16), 170 / 126)).toFixed(2) + '" d="' + path + '"/></svg>';
+  const xs = Array.from({ length: n }, (_, k) => k * 60);
+  const path = "M0 78" + xs.map(obArms).join("") + xs.map(obTorso).join("");
+  return '<svg class="o2-hands" viewBox="-4 22 ' + (n * 60 + 8) + ' 96" role="img" aria-label="' + n + ' people holding hands"><path data-n="' + n + '" pathLength="100" style="stroke-width:' + (3.2 / Math.min(327 / (n * 60 + 8), 170 / 96)).toFixed(2) + '" d="' + path + '"/></svg>';
 }
 V.ob14 = () => {
   const n = obPeople();
@@ -1178,13 +1198,6 @@ ACT.obpeople = n => { OBS().people = +n.dataset.n; save(); refresh(); };
 IN["ob-name"] = t => { OBS().name = t.value.trim(); save(); refresh(); };
 IN["ob-mail"] = t => { OBS().email = t.value.trim(); save(); refresh(); };
 IN["ob-mins"] = t => { OBS().mins = +t.value; save(); refresh(); };
-function obClick(t) {   // seul écran statique du parcours : le mur d'offre
-  const pl = t.closest(".pl"); if (pl) { $$(".pl").forEach(x => { x.classList.toggle("on", x === pl); const r = $(".radio", x); if (r) r.classList.toggle("on", x === pl); }); return; }
-  const b = t.closest(".btn,p.skip,[aria-label=Close]"); if (!b) return;
-  if (/free trial|Try Premium|Start my/i.test(b.textContent)) { S.premium = S.hadPremium = true; toast("Premium trial on (demo)"); } else S.premium = false;
-  finishOnb();
-}
-
 /* Passage automatique, minuteur et molettes */
 Object.keys(OBAUTO).forEach(i => { HOOK["ob" + i] = () => { timers.push(setTimeout(() => { if (cur().v === "ob" + i) obNext(); }, OBAUTO[i])); }; });
 HOOK.ob1 = el => {
@@ -1247,6 +1260,8 @@ function pickPlan(n) {
   if (fine) fine.textContent = year ? "Then €49.99 a year. Cancel anytime before day 7 and you pay nothing." : "Charged today. Cancel anytime in the app.";
 }
 RULES.wall = [[".pl", null, pickPlan], [".btn", null, buyDemo], [".skip", null, "<"], [".circ", null, "<"]];
+/* mur de fin d'onboarding : mêmes formules, mais on finit toujours sur la Home */
+RULES.ob23 = [[".pl", null, pickPlan], [".btn", null, () => { S.premium = S.hadPremium = true; toast("Premium trial on (demo)"); finishOnb(); }], [".skip", null, () => { S.premium = false; finishOnb(); }], [".circ", null, () => { S.premium = false; finishOnb(); }]];
 
 /* ---------- Planner : réservé à Premium ---------- */
 const upcoming = () => Object.keys(S.plan).filter(k => k >= dkey(today())).sort().reduce((a, k) => a.concat(asMeals(S.plan[k]).map(m => ({ d: k, s: m.s, r: RID[m.id] }))), []);
