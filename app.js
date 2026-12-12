@@ -41,11 +41,15 @@ try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function resetDemo() { try { localStorage.removeItem(KEY); sessionStorage.clear(); } catch (e) {} location.reload(); }
 
+/* Un jour du planning = [{ s: créneau, id: recette }]. L'ancien format (un seul repas par créneau) est converti. */
+const asMeals = v => Array.isArray(v) ? v : Object.keys(v || {}).map(s => ({ s, id: v[s] }));
+const planAdd = (k, s, id) => (S.plan[k] = S.plan[k] || []).push({ s, id });
+
 /* ---------- liste de courses ---------- */
 function qtyStr(n, u) { const x = Math.round(n * 10) / 10; return (String(x).replace(/\.0$/, "")) + (u ? " " + u : ""); }
 function buildList(plan, dates, base) {
   const items = (base || []).slice();
-  dates.forEach(d => Object.values(plan[d] || {}).forEach(id => {
+  dates.forEach(d => asMeals(plan[d]).forEach(({ id }) => {
     const r = RID[id]; if (!r) return;
     ((S && S.mine && S.mine[id] && S.mine[id].ing) || r.ing).forEach(g => {
       const ex = items.find(i => i.name === g.name && i.u === g.u && !i.manual);
@@ -56,6 +60,7 @@ function buildList(plan, dates, base) {
   return items;
 }
 if (!S || !S.plan) { S = null; S = seed(); save(); }
+Object.keys(S.plan).forEach(k => { S.plan[k] = asMeals(S.plan[k]); });
 const AISLES = ["Produce", "Dairy", "Meat and fish", "Pantry", "Bakery", "Other"];
 
 /* ---------- gabarits ---------- */
@@ -327,8 +332,8 @@ const catRecipe = c => RECIPES.find(r => r.cat === c);
 function nextMeal() {
   const h = new Date().getHours(), late = h >= 22, d = late ? addDays(today(), 1) : today();
   const open = [["Breakfast", 10], ["Lunch", 15], ["Snack", 17], ["Dinner", 22]].filter(x => late || h < x[1]).map(x => x[0]);
-  const p = S.plan[dkey(d)] || {}, s = open.find(x => p[x] != null);
-  return { d, day: late ? "tomorrow" : "today", slot: s || open.find(x => x !== "Snack"), r: s ? RID[p[s]] : null };
+  const p = S.plan[dkey(d)] || [], m = open.map(x => p.find(y => y.s === x)).find(Boolean), s = m && m.s;
+  return { d, day: late ? "tomorrow" : "today", slot: s || open.find(x => x !== "Snack"), r: m ? RID[m.id] : null };
 }
 function nextCard() {
   if (!S.premium) {
@@ -561,12 +566,12 @@ ACT.savebtn = n => { const id = +n.dataset.id; if (isSaved(id)) { go("s:collecti
 V["s:plan-add"] = p => {
   const m = monday(today()), sel = UI.padd = UI.padd && UI.padd.id === p.id ? UI.padd : { id: p.id, d: dkey(today()), m: "Dinner" };
   const days = Array.from({ length: 14 }, (_, i) => addDays(m, i)).filter(d => d >= today()).slice(0, 7).map(d => '<span class="' + (dkey(d) === sel.d ? "on" : "") + '" data-a="padd" data-d="' + dkey(d) + '">' + DOW[dow(d)] + "<b>" + d.getDate() + "</b></span>").join("");
-  const meals = ["Breakfast", "Lunch", "Dinner", "Snack"].map(x => '<span class="' + (x === sel.m ? "on" : "") + '" data-a="padd" data-m="' + x + '">' + x + "</span>").join("");
+  const meals = slotNames().map(x => '<span class="' + (x === sel.m ? "on" : "") + '" data-a="padd" data-m="' + esc(x) + '">' + esc(x) + "</span>").join("");
   const d = pdate(sel.d);
-  return sheet("Add to Planner", '<div class="fgroup"><h4>Day</h4><div class="days">' + days + '</div></div><div class="fgroup"><h4>Meal</h4><div class="meals">' + meals + "</div></div>", btn("Add to " + DOWL[dow(d)] + " " + sel.m.toLowerCase(), "btn-primary", "", "paddgo"));
+  return sheet("Add to Planner", '<div class="fgroup"><h4>Day</h4><div class="days">' + days + '</div></div><div class="fgroup"><h4>Meal</h4><div class="meals">' + meals + "</div></div>", btn("Add to " + DOWL[dow(d)] + " " + esc(sel.m.toLowerCase()), "btn-primary", "", "paddgo"));
 };
 ACT.padd = n => { if (n.dataset.d) UI.padd.d = n.dataset.d; if (n.dataset.m) UI.padd.m = n.dataset.m; refresh(); };
-ACT.paddgo = () => { const s = UI.padd, d = pdate(s.d); (S.plan[s.d] = S.plan[s.d] || {})[s.m] = s.id; save(); back(); toast("Added to " + DOWL[dow(d)] + " " + s.m.toLowerCase(), { label: "Open Planner", fn: () => { UI.pday = s.d; go("planner", {}, { reset: true }); } }); };
+ACT.paddgo = () => { const s = UI.padd, d = pdate(s.d); planAdd(s.d, s.m, s.id); save(); back(); toast("Added to " + DOWL[dow(d)] + " " + esc(s.m.toLowerCase()), { label: "Open Planner", fn: () => { UI.pday = s.d; go("planner", {}, { reset: true }); } }); };
 V["s:list-add"] = p => {
   if (UI.lFor !== p.id) { UI.lFor = p.id; UI.lOff = {}; }
   const r = RID[p.id], ings = ingList(r), off = UI.lOff;
@@ -654,7 +659,9 @@ ACT.replayonb = () => { go("open", {}, { reset: true }); };
 
 /* ---------- Planner ---------- */
 const SLOTS = ["Breakfast", "Lunch", "Dinner", "Snack"];
-const mealsOf = k => SLOTS.filter(s => (S.plan[k] || {})[s] != null).map(s => ({ s, r: RID[S.plan[k][s]] }));
+const slotNames = () => SLOTS.concat((S.myMeals || []).map(m => m.n));
+const slotRank = s => { const i = slotNames().indexOf(s); return i < 0 ? 99 : i; };
+const mealsOf = k => asMeals(S.plan[k]).map((m, i) => ({ s: m.s, r: RID[m.id], i })).sort((a, b) => slotRank(a.s) - slotRank(b.s) || a.i - b.i);
 function nutOf(k) { return mealsOf(k).reduce((a, m) => ({ kcal: a.kcal + m.r.kcal, p: a.p + m.r.prot, c: a.c + m.r.carbs, f: a.f + m.r.fat }), { kcal: 0, p: 0, c: 0, f: 0 }); }
 function daynut(k, mini) {
   const n = nutOf(k); if (!n.kcal) return ""; const tot = n.p * 4 + n.c * 4 + n.f * 9, bar = [["p", n.p, 4], ["c", n.c, 4], ["f", n.f, 9]].map(a => '<i class="' + a[0] + '" style="width:' + Math.round(100 * a[1] * a[2] / tot) + '%"></i>').join("");
@@ -662,7 +669,7 @@ function daynut(k, mini) {
   if (mini) return '<div class="daynut mini"><b>' + kc + "<small> kcal</small></b><span class=\"mbar\">" + bar + "</span></div>";
   return '<div class="daynut"><div class="top"><b>' + kc + "<small> kcal</small></b><span class=\"mbar\">" + bar + '</span></div><div class="leg"><span class="p">Protein <b>' + n.p + ' g</b></span><span class="c">Carbs <b>' + n.c + ' g</b></span><span class="f">Fat <b>' + n.f + " g</b></span></div></div>";
 }
-const pm = (k, m) => '<div class="pm" data-a="recipe" data-id="' + m.r.id + '">' + photo(m.r) + '<div class="body"><small>' + m.s + "</small><b>" + esc(m.r.name) + "</b><span>" + ico("clock", "sm") + fmtMin(m.r.mins) + " · " + m.r.prot + ' g protein</span></div><span class="mo" data-a="meal" data-d="' + k + '" data-s="' + m.s + '">' + ico("more") + "</span></div>";
+const pm = (k, m) => '<div class="pm" data-a="recipe" data-id="' + m.r.id + '">' + photo(m.r) + '<div class="body"><small>' + esc(m.s) + "</small><b>" + esc(m.r.name) + "</b><span>" + ico("clock", "sm") + fmtMin(m.r.mins) + " · " + m.r.prot + ' g protein</span></div><span class="mo" data-a="meal" data-d="' + k + '" data-i="' + m.i + '">' + ico("more") + "</span></div>";
 const dayMeals = k => mealsOf(k).map(m => pm(k, m)).join("") + '<div class="pm empty" data-a="addmeal" data-d="' + k + '"><span>' + ico("plus", "sm") + "</span><b>Add meal</b></div>";
 function weekDates(m) { return Array.from({ length: 7 }, (_, i) => dkey(addDays(m, i))); }
 function rebuildList(dates) {
@@ -686,11 +693,37 @@ ACT.plsel = n => { UI.pday = n.dataset.d; refresh(); };
 ACT.wk = n => { UI.pday = dkey(addDays(pdate(UI.pday || dkey(today())), +n.dataset.d)); refresh(); };
 ACT.sendlist = () => { const m = monday(pdate(UI.pday || dkey(today()))); rebuildList(weekDates(m)); toast("Sent to your Smart list"); go("list", {}, { reset: true }); };
 ACT.addmeal = n => go("s:pl-type", { d: n.dataset.d || UI.pday || dkey(today()) });
-ACT.meal = (n, e) => { e.stopPropagation(); go("s:pl-meal", { d: n.dataset.d, s: n.dataset.s }); };
+ACT.meal = (n, e) => { e.stopPropagation(); go("s:pl-meal", { d: n.dataset.d, i: +n.dataset.i }); };
 
-const slotOk = (r, s) => s === "Breakfast" ? r.meal === "Breakfast" : s === "Snack" ? r.meal === "Snacks" || r.meal === "Dessert" : r.meal === "Dinner" || r.meal === "Lunch";
-V["s:pl-type"] = p => { const k = p.d, pl = S.plan[k] || {}; return sheet("Add a meal", '<div class="list">' + SLOTS.map(s => '<div class="row" data-a="pltype" data-d="' + k + '" data-s="' + s + '"><div class="body"><b>' + s + "</b>" + (pl[s] != null ? '<span class="val">1 recipe planned</span>' : "") + "</div>" + ico("chev-r", "sm") + "</div>").join("") + "</div>"); };
-ACT.pltype = n => { UI.pk = { tab: "Saved", q: "" }; go("s:pl-pick", { d: n.dataset.d, s: n.dataset.s }, { swap: true }); };
+/* Un repas perso propose les recettes du genre choisi à sa création. */
+function slotOk(r, s) {
+  const mine = (S.myMeals || []).find(m => m.n === s); if (mine) s = mine.like;
+  if (s === "Breakfast") return r.meal === "Breakfast";
+  if (s === "Snack") return r.meal === "Snacks" || r.meal === "Dessert";
+  return (r.meal === "Dinner" || r.meal === "Lunch") && (s !== "Light meal" || r.mins <= 30);
+}
+const planned = n => n + (n === 1 ? " recipe planned" : " recipes planned");
+V["s:pl-type"] = p => {
+  const k = p.d, count = s => asMeals(S.plan[k]).filter(m => m.s === s).length;
+  const rows = slotNames().map(s => '<div class="row" data-a="pltype" data-d="' + k + '" data-s="' + esc(s) + '"><div class="body"><b>' + esc(s) + "</b>" + (count(s) ? '<span class="val">' + planned(count(s)) + "</span>" : "") + "</div>" + ico("chev-r", "sm") + "</div>").join("");
+  return sheet("Add a meal", '<div class="list">' + rows + '<div class="row" data-a="plcustom" data-d="' + k + '"><div class="body"><b>Custom</b><span class="val">e.g. 4 pm mini meal</span></div>' + ico("plus", "sm") + "</div></div>");
+};
+const openPick = (d, s) => { UI.pk = { tab: "Saved", q: "" }; go("s:pl-pick", { d, s }, { swap: true }); };
+ACT.pltype = n => openPick(n.dataset.d, n.dataset.s);
+const LIKES = ["Snack", "Breakfast", "Light meal", "Full meal"];
+ACT.plcustom = n => { UI.own = { name: "", like: "Snack" }; go("s:pl-own", { d: n.dataset.d }, { swap: true }); };
+ACT.gown = () => { UI.own = { name: "", like: "Snack" }; go("s:pl-own", {}); };
+V["s:pl-own"] = () => sheet("Your own meal", '<div class="field"><label for="mn">Name</label><input id="mn" class="input" maxlength="24" autocomplete="off" placeholder="e.g. 4 pm mini meal" value="' + esc(UI.own.name) + '"></div><div class="fgroup"><h4>Pick recipes like</h4><div class="chips wrap">' +
+  LIKES.map(x => '<span class="chip' + (UI.own.like === x ? " on" : "") + '" data-a="ownlike" data-t="' + x + '">' + x + "</span>").join("") + "</div></div>", btn("Add meal", "btn-primary", "", "ownadd"));
+IN.mn = el => { UI.own.name = el.value; };
+ACT.ownlike = n => { UI.own.like = n.dataset.t; refresh(); };
+ACT.ownadd = () => {
+  const typed = UI.own.name.trim(); if (!typed) return toast("Give your meal a name");
+  const name = slotNames().find(s => s.toLowerCase() === typed.toLowerCase()) || typed;
+  if (slotNames().indexOf(name) < 0) { S.myMeals = (S.myMeals || []).concat({ n: name, like: UI.own.like }); save(); }
+  const d = cur().p.d; if (d) return openPick(d, name);
+  if (UI.gen.meals.indexOf(name) < 0) UI.gen.meals.push(name); back();
+};
 function pickList() {
   const pk = UI.pk || (UI.pk = { tab: "Saved", q: "" }), s = cur().p.s; let list = pk.tab === "Saved" ? Object.keys(S.saved).map(i => RID[i]) : RECIPES;
   if (pk.q) list = list.filter(r => (r.name + r.tags.join(" ")).toLowerCase().indexOf(pk.q.toLowerCase()) >= 0);
@@ -698,22 +731,23 @@ function pickList() {
   return list.map(r => '<div class="row" data-a="plpick" data-id="' + r.id + '">' + photo(r) + '<div class="body"><b>' + esc(r.name) + '</b><span class="val">' + fmtMin(r.mins) + " · " + r.prot + ' g protein</span></div><span class="circ sm">' + ico("plus", "sm") + "</span></div>").join("") || '<p class="t-small">Nothing here. Try “All recipes”.</p>';
 }
 V["s:pl-pick"] = p => { const pk = UI.pk || (UI.pk = { tab: "Saved", q: "" }), d = pdate(p.d);
-  return sheet("Add to " + DOWL[dow(d)] + " " + p.s.toLowerCase(), '<div class="search" style="margin-top:-4px">' + ico("search") + '<input id="psq" class="sinp" placeholder="Search recipes" value="' + esc(pk.q) + '"></div><div class="seg full"><button class="' + (pk.tab === "Saved" ? "on" : "") + '" data-a="pktab" data-t="Saved">Saved</button><button class="' + (pk.tab === "All" ? "on" : "") + '" data-a="pktab" data-t="All">All recipes</button></div><div class="cpick" id="pkl">' + pickList() + "</div>", "", true); };
+  return sheet("Add to " + DOWL[dow(d)] + " " + esc(p.s.toLowerCase()), '<div class="search" style="margin-top:-4px">' + ico("search") + '<input id="psq" class="sinp" placeholder="Search recipes" value="' + esc(pk.q) + '"></div><div class="seg full"><button class="' + (pk.tab === "Saved" ? "on" : "") + '" data-a="pktab" data-t="Saved">Saved</button><button class="' + (pk.tab === "All" ? "on" : "") + '" data-a="pktab" data-t="All">All recipes</button></div><div class="cpick" id="pkl">' + pickList() + "</div>", "", true); };
 IN.psq = el => { UI.pk.q = el.value; $("#pkl").innerHTML = pickList(); };
 ACT.pktab = n => { UI.pk.tab = n.dataset.t; refresh(); };
-ACT.plpick = n => { const p = cur().p; (S.plan[p.d] = S.plan[p.d] || {})[p.s] = +n.dataset.id; save(); UI.pday = p.d; back(); toast("Added to your Planner"); refresh(); };
-V["s:pl-meal"] = p => { const r = RID[S.plan[p.d][p.s]];
-  const opt = (ic, t, a, red) => '<div class="row" data-a="' + a + '" data-d="' + p.d + '" data-s="' + p.s + '"><span class="lead' + (red ? " red" : "") + '">' + ico(ic) + '</span><div class="body"><b style="font-weight:500">' + t + "</b></div>" + (red ? "" : ico("chev-r", "sm")) + "</div>";
-  return sheet("Edit this meal", '<div class="mini">' + photo(r) + '<div class="body"><small>' + DOWL[dow(pdate(p.d))] + " · " + p.s + "</small><b>" + esc(r.name) + '</b></div></div><div class="list">' + opt("cal", "Move to another day", "mvday") + opt("clock", "Change meal", "mvslot") + opt("spark", "Swap for a similar recipe", "mvsim") + opt("book", "Open recipe", "mvopen") + opt("trash", "Remove from Planner", "mvrm", 1) + "</div>"); };
-ACT.mvopen = n => { const id = S.plan[n.dataset.d][n.dataset.s]; stack.pop(); go("recipe", { id, tab: "ing" }); };
-ACT.mvrm = n => { delete S.plan[n.dataset.d][n.dataset.s]; save(); back(); toast("Removed from Planner"); refresh(); };
-ACT.mvsim = n => { const id = S.plan[n.dataset.d][n.dataset.s], r = RID[id], alts = RECIPES.filter(x => x.id !== id && slotOk(x, n.dataset.s) && (x.cat === r.cat || x.tags.some(t => r.tags.indexOf(t) >= 0))); const pick = alts[Math.floor(Math.random() * alts.length)] || r; S.plan[n.dataset.d][n.dataset.s] = pick.id; save(); back(); toast("Swapped for " + pick.name); refresh(); };
-ACT.mvday = n => go("s:pl-moveday", { d: n.dataset.d, s: n.dataset.s }, { swap: true });
-V["s:pl-moveday"] = p => { const m = monday(pdate(p.d)); return sheet("Move to", '<div class="fgroup"><div class="days">' + weekDates(m).map(k => '<span class="' + (k === p.d ? "on" : "") + '" data-a="mvdaygo" data-d="' + k + '">' + DOW[dow(pdate(k))] + "<b>" + pdate(k).getDate() + "</b></span>").join("") + "</div></div>"); };
-ACT.mvdaygo = n => { const p = cur().p, id = S.plan[p.d][p.s]; delete S.plan[p.d][p.s]; (S.plan[n.dataset.d] = S.plan[n.dataset.d] || {})[p.s] = id; UI.pday = n.dataset.d; save(); back(); toast("Moved"); refresh(); };
-ACT.mvslot = n => go("s:pl-moveslot", { d: n.dataset.d, s: n.dataset.s }, { swap: true });
-V["s:pl-moveslot"] = p => sheet("Change meal", '<div class="fgroup"><div class="meals">' + SLOTS.map(s => '<span class="' + (s === p.s ? "on" : "") + '" data-a="mvslotgo" data-t="' + s + '">' + s + "</span>").join("") + "</div></div>");
-ACT.mvslotgo = n => { const p = cur().p, pl = S.plan[p.d], id = pl[p.s], t = n.dataset.t, other = pl[t]; pl[t] = id; if (other != null) pl[p.s] = other; else delete pl[p.s]; save(); back(); toast("Moved to " + t.toLowerCase()); refresh(); };
+ACT.plpick = n => { const p = cur().p; planAdd(p.d, p.s, +n.dataset.id); save(); UI.pday = p.d; back(); toast("Added to your Planner"); refresh(); };
+V["s:pl-meal"] = p => { const m = S.plan[p.d][p.i], r = RID[m.id];
+  const opt = (ic, t, a, red) => '<div class="row" data-a="' + a + '" data-d="' + p.d + '" data-i="' + p.i + '"><span class="lead' + (red ? " red" : "") + '">' + ico(ic) + '</span><div class="body"><b style="font-weight:500">' + t + "</b></div>" + (red ? "" : ico("chev-r", "sm")) + "</div>";
+  return sheet("Edit this meal", '<div class="mini">' + photo(r) + '<div class="body"><small>' + DOWL[dow(pdate(p.d))] + " · " + esc(m.s) + "</small><b>" + esc(r.name) + '</b></div></div><div class="list">' + opt("cal", "Move to another day", "mvday") + opt("spark", "Swap for a similar recipe", "mvsim") + opt("book", "Open recipe", "mvopen") + opt("trash", "Remove from Planner", "mvrm", true) + "</div>");
+};
+ACT.mvopen = n => { const id = S.plan[n.dataset.d][+n.dataset.i].id; stack.pop(); go("recipe", { id, tab: "ing" }); };
+ACT.mvrm = n => { S.plan[n.dataset.d].splice(+n.dataset.i, 1); save(); back(); toast("Removed from Planner"); refresh(); };
+ACT.mvsim = n => { const m = S.plan[n.dataset.d][+n.dataset.i], r = RID[m.id], alts = RECIPES.filter(x => x.id !== m.id && slotOk(x, m.s) && (x.cat === r.cat || x.tags.some(t => r.tags.indexOf(t) >= 0))); const pick = alts[Math.floor(Math.random() * alts.length)] || r; m.id = pick.id; save(); back(); toast("Swapped for " + pick.name); refresh(); };
+ACT.mvday = n => { UI.mv = { m: 0 }; go("s:pl-moveday", { d: n.dataset.d, i: +n.dataset.i }, { swap: true }); };
+V["s:pl-moveday"] = p => { const src = pdate(p.d), base = new Date(src.getFullYear(), src.getMonth() + UI.mv.m, 1), tk = dkey(today());
+  return sheet("Move to", '<p class="t-small" style="margin-top:-8px">Tap a day. It stays your ' + esc(S.plan[p.d][p.i].s.toLowerCase()) + ".</p>" + monthCal(base, d => { const k = dkey(d); return k === p.d ? "src" : k < tk ? "dis" : k === tk ? "today" : ""; }, "mvdaygo", "mvm"), "", true); };
+ACT.mvm = n => { UI.mv.m += +n.dataset.m; refresh(); };
+ACT.mvdaygo = n => { const p = cur().p, k = n.dataset.d; if (k === p.d) return; if (k < dkey(today())) return toast("Pick today or a later day");
+  const [m] = S.plan[p.d].splice(p.i, 1); planAdd(k, m.s, m.id); UI.pday = k; save(); back(); toast("Moved to " + lbl(k)); refresh(); };
 
 /* ---------- menus jour / semaine, copier, partager ---------- */
 const actRows = items => '<div class="list">' + items.map(i => '<div class="row" data-a="' + i[0] + '"' + (i[4] || "") + '><span class="lead">' + ico(i[1]) + '</span><div class="body"><b style="font-weight:500">' + i[2] + '</b><span class="val">' + i[3] + "</span></div>" + ico("chev-r", "sm") + "</div>").join("") + "</div>";
@@ -734,13 +768,25 @@ V["s:pl-copy"] = () => { const c = UI.cp, src = pdate(c.src), base = new Date(sr
   return sheet("Copy " + DOWL[dow(src)] + " " + src.getDate() + " to", '<p class="t-small" style="margin-top:-8px">Tap the dates. Meals already planned stay.</p>' + monthCal(base, d => dkey(d) === c.src ? "src" : c.pick.indexOf(dkey(d)) >= 0 ? "pick" : "", "cpd", "cpm"), btn("Copy to " + c.pick.length + " day" + (c.pick.length === 1 ? "" : "s"), "btn-primary", "", "cpgo"), true); };
 ACT.cpd = n => { const c = UI.cp, k = n.dataset.d; if (k === c.src) return; const i = c.pick.indexOf(k); i < 0 ? c.pick.push(k) : c.pick.splice(i, 1); refresh(); };
 ACT.cpm = n => { UI.cp.m += +n.dataset.m; refresh(); };
-ACT.cpgo = () => { const c = UI.cp; if (!c.pick.length) return toast("Pick at least one date"); c.pick.forEach(k => { const t = S.plan[k] = S.plan[k] || {}; Object.keys(S.plan[c.src] || {}).forEach(s => { if (t[s] == null) t[s] = S.plan[c.src][s]; }); }); save(); back(); toast("Copied to " + c.pick.length + " day" + (c.pick.length === 1 ? "" : "s")); refresh(); };
+/* Copie un jour sur un autre sans toucher aux créneaux déjà remplis. */
+function copyInto(from, to) { const had = asMeals(S.plan[to]).map(m => m.s); asMeals(S.plan[from]).filter(m => had.indexOf(m.s) < 0).forEach(m => planAdd(to, m.s, m.id)); }
+ACT.cpgo = () => { const c = UI.cp; if (!c.pick.length) return toast("Pick at least one date"); c.pick.forEach(k => copyInto(c.src, k)); save(); back(); toast("Copied to " + c.pick.length + " day" + (c.pick.length === 1 ? "" : "s")); refresh(); };
 ACT.copyweek = n => { UI.cw = { src: n.dataset.d, pick: [], m: 0 }; go("s:pl-copyw", {}, { swap: true }); };
-V["s:pl-copyw"] = () => { const c = UI.cw, src = pdate(c.src), base = new Date(src.getFullYear(), src.getMonth() + c.m, 1), sk = dkey(src), mk = d => dkey(monday(d));
-  return sheet("Copy " + rangeLabel(src) + " to", '<p class="t-small" style="margin-top:-8px">Tap one or more weeks. Meals already planned stay.</p>' + monthCal(base, d => { const w = mk(d), cl = w === sk ? "src" : c.pick.indexOf(w) >= 0 ? "pick" : ""; return cl ? "wk " + cl + (dow(d) === 0 ? " start" : "") + (dow(d) === 6 ? " end" : "") : ""; }, "cwd", "cwm"), btn("Copy to " + c.pick.length + " week" + (c.pick.length === 1 ? "" : "s"), "btn-primary", "", "cwgo"), true); };
-ACT.cwd = n => { const c = UI.cw, w = dkey(monday(pdate(n.dataset.d))); if (w === c.src) return; const i = c.pick.indexOf(w); i < 0 ? c.pick.push(w) : c.pick.splice(i, 1); refresh(); };
+/* La copie commence le jour touché : les 7 jours à partir de là reçoivent la semaine (lundi -> premier jour). */
+const spanOf = (start, k) => { const i = Math.round((pdate(k) - pdate(start)) / 864e5); return i >= 0 && i < 7 ? i : -1; };
+const overlap = (a, b) => Math.abs(Math.round((pdate(a) - pdate(b)) / 864e5)) < 7;
+V["s:pl-copyw"] = () => { const c = UI.cw, src = pdate(c.src), base = new Date(src.getFullYear(), src.getMonth() + c.m, 1), tk = dkey(today());
+  const cls = d => { const k = dkey(d), start = [c.src].concat(c.pick).find(s => spanOf(s, k) >= 0); if (!start) return k < tk ? "dis" : "";
+    const i = spanOf(start, k); return "wk " + (start === c.src ? "src" : "pick") + (i === 0 ? " start" : i === 6 ? " end" : ""); };
+  const cta = c.pick.length === 1 ? "Copy to " + rangeLabel(pdate(c.pick[0])) : "Copy to " + c.pick.length + " weeks";
+  return sheet("Copy " + rangeLabel(src) + " to", '<p class="t-small" style="margin-top:-8px">Tap the first day. The week is copied over the 7 days from there. Meals already planned stay.</p>' + monthCal(base, cls, "cwd", "cwm"), btn(cta, "btn-primary", "", "cwgo"), true); };
+ACT.cwd = n => { const c = UI.cw, k = n.dataset.d, hit = c.pick.find(s => spanOf(s, k) >= 0);
+  if (hit) c.pick = c.pick.filter(s => s !== hit);
+  else { if (k < dkey(today())) return toast("Pick today or a later day"); if (overlap(c.src, k)) return toast("Pick days outside the week you copy"); c.pick = c.pick.filter(s => !overlap(s, k)).concat(k); }
+  refresh(); };
 ACT.cwm = n => { UI.cw.m += +n.dataset.m; refresh(); };
-ACT.cwgo = () => { const c = UI.cw; if (!c.pick.length) return toast("Pick at least one week"); c.pick.forEach(w => weekDates(pdate(c.src)).forEach((k, i) => { const t = (S.plan[dkey(addDays(pdate(w), i))] = S.plan[dkey(addDays(pdate(w), i))] || {}); Object.keys(S.plan[k] || {}).forEach(s => { if (t[s] == null) t[s] = S.plan[k][s]; }); })); save(); back(); toast("Copied to " + c.pick.length + " week" + (c.pick.length === 1 ? "" : "s")); refresh(); };
+ACT.cwgo = () => { const c = UI.cw; if (!c.pick.length) return toast("Pick a first day");
+  c.pick.forEach(w => weekDates(pdate(c.src)).forEach((k, i) => copyInto(k, dkey(addDays(pdate(w), i))))); save(); back(); toast("Copied to " + c.pick.length + " week" + (c.pick.length === 1 ? "" : "s")); refresh(); };
 
 /* ---------- générer un plan ---------- */
 const PREFS = [["High protein", 4], ["Under 30 min", 9], ["Vegetarian", 11], ["Vegan", 10], ["Dairy-free", 3], ["Budget friendly", 2]];
@@ -752,10 +798,11 @@ function pickFor(slot, g, used) {
 }
 function generate(g) {
   const used = {}; let d = pdate(g.start), end = pdate(g.end), n = 0;
-  for (; d <= end; d = addDays(d, 1)) { const k = dkey(d), t = S.plan[k] = S.plan[k] || {}; g.meals.forEach(s => { t[s] = pickFor(s, g, used).id; n++; }); }
+  for (; d <= end; d = addDays(d, 1)) { const k = dkey(d); S.plan[k] = asMeals(S.plan[k]).filter(m => g.meals.indexOf(m.s) < 0); g.meals.forEach(s => { planAdd(k, s, pickFor(s, g, used).id); n++; }); }
   save(); return n;
 }
-const newGen = () => { const m = today(); return { meals: ["Lunch", "Dinner"], start: dkey(m), end: dkey(addDays(m, 6)), people: 2, prefs: ["High protein"], savedFirst: true, pick: 0, m: 0 }; };
+/* Un plan généré va du lundi au dimanche : la semaine affichée, jamais une semaine passée. */
+const newGen = () => { const seen = monday(pdate(UI.pday || dkey(today()))), now = monday(today()), m = seen > now ? seen : now; return { meals: ["Lunch", "Dinner"], start: dkey(m), end: dkey(addDays(m, 6)), people: 2, prefs: ["High protein"], savedFirst: true, pick: 0, m: 0 }; };
 ACT.genopen = () => { UI.gen = newGen(); go("gen1"); };
 const quiz = (n, title, sub, body, cta) => '<div class="quiz"><div class="ob-top"><button class="circ" data-a="back" aria-label="Back">' + ico("chev-l") + '</button><div class="progress"><i style="width:' + n * 25 + '%"></i></div><button class="circ" data-a="genclose" aria-label="Close">' + ico("x") + '</button></div><div class="quiz-body"><div class="ob-head"><h1 class="t-h1">' + title + '</h1><p class="t-body" style="color:var(--soft)">' + sub + "</p></div>" + body + '</div><div class="quiz-foot">' + btn(cta || "Next", "btn-primary", "", "gnext") + "</div></div>";
 const tick = on => '<span class="check' + (on ? " on" : "") + '">' + (on ? ico("check", "sm") : "") + "</span>";
@@ -763,16 +810,17 @@ ACT.genclose = () => { backTo("planner"); };
 ACT.gnext = () => { const s = cur().v; if (s === "gen2" && UI.gen.pick) return toast("Pick the last day");
   if (s === "gen1") { if (!UI.gen.meals.length) return toast("Pick at least one meal"); go("gen2"); } else if (s === "gen2") go("gen3"); else if (s === "gen3") go("gen4"); else {
   const g = UI.gen; UI.genDone = () => { const n = generate(g); UI.pday = g.start; go("planner", {}, { reset: true }); toast("Your plan is ready · " + n + " meals"); }; go("gen-wait"); } };
-V.gen1 = () => quiz(1, "Which meals should we plan?", "Pick one or more.", SLOTS.map(t => '<div class="qmeal' + (UI.gen.meals.indexOf(t) >= 0 ? " on" : "") + '" data-a="gmeal" data-t="' + t + '"><b>' + t + "</b>" + tick(UI.gen.meals.indexOf(t) >= 0) + "</div>").join(""));
+V.gen1 = () => quiz(1, "Which meals should we plan?", "Pick one or more.", slotNames().map(t => '<div class="qmeal' + (UI.gen.meals.indexOf(t) >= 0 ? " on" : "") + '" data-a="gmeal" data-t="' + esc(t) + '"><b>' + esc(t) + "</b>" + tick(UI.gen.meals.indexOf(t) >= 0) + "</div>").join("") +
+  '<div class="qmeal own" data-a="gown">' + ico("plus", "sm") + "<div><b>Add your own meal</b><span>e.g. 4 pm mini meal</span></div></div>");
 ACT.gmeal = n => { const a = UI.gen.meals, t = n.dataset.t, i = a.indexOf(t); i < 0 ? a.push(t) : a.splice(i, 1); refresh(); };
 const lbl = k => { const d = pdate(k); return DOW[dow(d)] + " " + d.getDate() + " " + MON[d.getMonth()].slice(0, 3); };
 V.gen2 = () => { const g = UI.gen, st = pdate(g.start), base = new Date(st.getFullYear(), st.getMonth() + g.m, 1), tk = dkey(today()), t0 = today();
-  const presets = [["Next 7 days", 0, 6], ["This week", -dow(t0), 6 - dow(t0)], ["Next week", 7 - dow(t0), 13 - dow(t0)], ["2 weeks", 0, 13]].map(p => '<span class="chip' + (g.start === dkey(addDays(t0, p[1])) && g.end === dkey(addDays(t0, p[2])) ? " on" : "") + '" data-a="gpreset" data-a1="' + p[1] + '" data-a2="' + p[2] + '">' + p[0] + "</span>").join("");
+  const presets = [["This week", -dow(t0), 6 - dow(t0)], ["Next week", 7 - dow(t0), 13 - dow(t0)], ["2 weeks", -dow(t0), 13 - dow(t0)]].map(p => '<span class="chip' + (g.start === dkey(addDays(t0, p[1])) && g.end === dkey(addDays(t0, p[2])) ? " on" : "") + '" data-a="gpreset" data-a1="' + p[1] + '" data-a2="' + p[2] + '">' + p[0] + "</span>").join("");
   return quiz(2, "Which dates should we plan?", g.pick ? "Now pick the last day." : "Pick a preset, or tap a first and a last day.", '<div class="chips">' + presets + '</div><div class="qends"><div class="qend' + (!g.pick ? " on" : "") + '"><span>Start date</span><b>' + lbl(g.start) + '</b></div><div class="qend' + (g.pick ? " on" : "") + '"><span>End date</span><b>' + (g.pick ? "Pick a day" : lbl(g.end)) + "</b></div></div>" +
-    monthCal(base, d => { const k = dkey(d), c = []; if (k < tk) c.push("dis"); if (k === g.start) c.push("start"); if (k === g.end && !g.pick) c.push("end"); if (k > g.start && k < g.end && !g.pick) c.push("in"); if (k === tk) c.push("today"); return c.join(" "); }, "gdate", "gmonth") +
+    monthCal(base, d => { const k = dkey(d), c = []; if (k < dkey(monday(t0))) c.push("dis"); if (k === g.start) c.push("start"); if (k === g.end && !g.pick) c.push("end"); if (k > g.start && k < g.end && !g.pick) c.push("in"); if (k === tk) c.push("today"); return c.join(" "); }, "gdate", "gmonth") +
     '<div class="qday people"><b>People at the table</b><span class="stepper"><i data-a="gppl" data-d="-1">−</i>' + g.people + '<i data-a="gppl" data-d="1">+</i></span></div>'); };
 ACT.gpreset = n => { const g = UI.gen, t0 = today(); g.start = dkey(addDays(t0, +n.dataset.a1)); g.end = dkey(addDays(t0, +n.dataset.a2)); g.pick = 0; g.m = 0; refresh(); };
-ACT.gdate = n => { const g = UI.gen, k = n.dataset.d; if (k < dkey(today())) return toast("Pick today or a later day");
+ACT.gdate = n => { const g = UI.gen, k = n.dataset.d; if (k < dkey(monday(today()))) return toast("Pick this week or later");
   if (!g.pick) { g.start = k; g.end = k; g.pick = 1; } else { if (k < g.start) { g.end = g.start; g.start = k; } else g.end = k; const max = dkey(addDays(pdate(g.start), 13)); if (g.end > max) { g.end = max; toast("Plans cover up to 14 days"); } g.pick = 0; } refresh(); };
 ACT.gmonth = n => { UI.gen.m += +n.dataset.m; refresh(); };
 ACT.gppl = n => { UI.gen.people = Math.max(1, Math.min(8, UI.gen.people + +n.dataset.d)); refresh(); };
@@ -783,20 +831,37 @@ V.gen4 = () => { const g = UI.gen, days = Math.round((pdate(g.end) - pdate(g.sta
   return quiz(4, "Ready to build your plan?", days * g.meals.length + " meals, picked for you.", '<div class="list recap big">' + rows + '<div class="row"><div class="body"><b>Use my saved recipes first</b></div><button class="switch' + (g.savedFirst ? " on" : "") + '" data-a="gsaved" aria-label="Saved first"></button></div></div>', "Generate my plan"); };
 ACT.gedit = n => backTo(n.dataset.v);
 ACT.gsaved = () => { UI.gen.savedFirst = !UI.gen.savedFirst; refresh(); };
-ACT.gday = n => { const k = n.dataset.d, t = S.plan[k] = S.plan[k] || {}, used = {}, g = { prefs: UI.gen ? UI.gen.prefs : [], savedFirst: true }; ["Breakfast", "Lunch", "Dinner"].forEach(s => { if (t[s] == null) t[s] = pickFor(s, g, used).id; }); save(); back(); toast("Day generated"); refresh(); };
+ACT.gday = n => { const k = n.dataset.d, has = asMeals(S.plan[k]).map(m => m.s), used = {}, g = { prefs: UI.gen ? UI.gen.prefs : [], savedFirst: true }; ["Breakfast", "Lunch", "Dinner"].forEach(s => { if (has.indexOf(s) < 0) planAdd(k, s, pickFor(s, g, used).id); }); save(); back(); toast("Day generated"); refresh(); };
 ACT.gweek = n => { stack.pop(); const g = newGen(); g.start = n.dataset.d; g.end = dkey(addDays(pdate(n.dataset.d), 6)); UI.gen = g; go("gen4"); };
 
 /* ---------- Smart list ---------- */
 const srcShort = t => { const a = t.split(", "); return a.length > 2 ? a.slice(0, 2).join(", ") + " +" + (a.length - 2) : t; };
 V.list = () => {
   const items = S.list, tot = items.length, done = items.filter(i => i.done).length;
-  const tb = '<div class="topbar"><h1 class="t-h1">Smart list</h1><div class="tools"><button class="circ" data-a="go" data-v="s:list-share" aria-label="Share">' + ico("share") + '</button><span class="av" data-a="go" data-v="me">' + esc(S.profile.name.charAt(0).toUpperCase()) + "</span></div></div>";
+  const tb = '<div class="topbar"><h1 class="t-h1">Smart list</h1><div class="tools"><span class="av" data-a="go" data-v="me">' + esc(S.profile.name.charAt(0).toUpperCase()) + "</span></div></div>";
   if (!tot) return shell(tb + '<div class="empty mid"><span class="big">' + ico("cart", "lg") + '</span><h3 class="t-h3">Nothing to buy yet</h3><p class="t-small" style="max-width:34ch">Create a list from your planned meals, from any recipe, or add items yourself.</p><div class="stk">' + btn("Open Planner", "btn-primary", "cal", "nav").replace('data-a="nav"', 'data-a="nav" data-v="planner"') + btn("Add an item", "btn-secondary", "plus", "go").replace('data-a="go"', 'data-a="go" data-v="s:list-new"') + "</div></div>", "List");
-  const aisles = AISLES.map(a => { const rows = items.filter(i => i.aisle === a); if (!rows.length) return ""; return '<div class="aisle"><h4>' + a + "<small>" + rows.filter(r => r.done).length + "/" + rows.length + '</small></h4><div class="list">' + rows.map(i => '<div class="row sr' + (i.done ? " done" : "") + '" data-a="lcheck" data-id="' + i.id + '"><span class="check' + (i.done ? " on" : "") + '">' + (i.done ? ico("check", "sm") : "") + '</span><div class="body"><b>' + esc(i.name.charAt(0).toUpperCase() + i.name.slice(1)) + '</b><span class="val">' + esc(srcShort(i.src)) + '</span></div><span class="q">' + qtyStr(i.n, i.u) + '</span><span class="swp" data-a="lswap" data-id="' + i.id + '">' + ico("spark", "sm") + "</span></div>").join("") + "</div></div>"; }).join("");
-  return shell(tb + '<div class="prog"><div class="quota"><span><b style="color:var(--ink)">' + done + " of " + tot + '</b> in the basket</span><span class="bar"><i style="width:' + Math.round(100 * done / tot) + '%"></i></span></div></div><div class="addbar" data-a="go" data-v="s:list-new">' + ico("plus", "sm") + "<span>Add an item</span></div>" + '<div class="sl-cols">' + aisles + "</div>" + (done ? '<button class="btn btn-soft block" data-a="lclear" style="margin-top:14px">Clear checked items</button>' : ""), "List");
+  const row = i => '<div class="row sr' + (i.done ? " done" : "") + '" data-a="lcheck" data-id="' + i.id + '"><span class="check' + (i.done ? " on" : "") + '">' + (i.done ? ico("check", "sm") : "") + '</span><div class="body"><b>' + esc(i.name.charAt(0).toUpperCase() + i.name.slice(1)) + '</b><span class="val">' + esc(srcShort(i.src)) + '</span></div><span class="q">' + esc(i.manual ? i.u : qtyStr(i.n, i.u)) + "</span>" +
+    (altsFor(i.name) && !i.done ? '<span class="swp" data-a="lswap" data-id="' + i.id + '">' + ico("spark", "sm") + "</span>" : "") + "</div>";
+  const box = (title, rows) => '<div class="aisle"><h4>' + title + '</h4><div class="list">' + rows.map(row).join("") + "</div></div>";
+  const aisles = AISLES.map(a => { const rows = items.filter(i => i.aisle === a && !i.done); return rows.length ? box(a + "<small>" + rows.length + "</small>", rows) : ""; }).join("");
+  const checked = items.filter(i => i.done);
+  const act = (a, ic, t, off) => '<button data-a="' + a + '"' + (off ? " disabled" : "") + ">" + ico(ic) + "<span>" + t + "</span></button>";
+  const bar = '<div class="listbar">' + act("lclearall", "trash", "Clear list") + act("lclear", "check", "Remove checked", !done) + act("lshare", "share", "Share list") + "</div>";
+  return shell(tb + '<div class="prog"><div class="quota"><span><b style="color:var(--ink)">' + done + " of " + tot + '</b> in the basket</span><span class="bar"><i style="width:' + Math.round(100 * done / tot) + '%"></i></span></div></div><div class="addbar" data-a="go" data-v="s:list-new">' + ico("plus", "sm") + "<span>Add an item</span></div>" +
+    '<div class="sl-cols">' + aisles + "</div>" + (checked.length ? box("Done (" + checked.length + ")", checked) : "") + bar, "List");
 };
-ACT.lcheck = n => { const it = S.list.find(i => i.id === n.dataset.id); it.done = !it.done; save(); if (S.list.every(i => i.done)) { refresh(); setTimeout(() => { if (cur().v === "list" && S.list.length && S.list.every(i => i.done)) go("list-done"); }, 450); } else refresh(); };
-ACT.lclear = () => { S.list = S.list.filter(i => !i.done); save(); toast("Checked items cleared"); refresh(); };
+/* La coche s'affiche d'abord, puis la ligne descend dans « Done ». */
+ACT.lcheck = n => {
+  const it = S.list.find(i => i.id === n.dataset.id); it.done = !it.done; save();
+  n.classList.toggle("done", it.done); const c = $(".check", n); c.classList.toggle("on", it.done); c.innerHTML = it.done ? ico("check", "sm") : "";
+  setTimeout(() => { if (cur().v !== "list") return; refresh();
+    if (S.list.length && S.list.every(i => i.done)) setTimeout(() => { if (cur().v === "list" && S.list.length && S.list.every(i => i.done)) go("list-done"); }, 450); }, 260);
+};
+/* Retirer se fait tout de suite, avec « Undo » pour revenir en arrière. */
+const dropItems = (keep, msg) => { const before = S.list; S.list = before.filter(keep); save(); refresh(); toast(msg, { label: "Undo", fn: () => { S.list = before; save(); refresh(); } }); };
+ACT.lclear = () => dropItems(i => !i.done, "Checked items removed");
+ACT.lclearall = () => dropItems(() => false, "List cleared");
+ACT.lshare = () => go("s:list-share");
 ACT.lswap = (n, e) => { e.stopPropagation(); UI.lsw = 0; go("s:list-swap", { id: n.dataset.id }); };
 V["s:list-swap"] = p => { const it = S.list.find(i => i.id === p.id), alts = altsFor(it.name), sel = UI.lsw || 0;
   return sheet("Swap " + esc(it.name), '<p class="t-small" style="margin-top:-8px">Pick a substitute. It keeps the same quantity.</p><div class="list">' + alts.map((a, i) => '<div class="row" data-a="lswpick" data-i="' + i + '"><span class="radio' + (i === sel ? " on" : "") + '"></span><div class="body"><b>' + a[0] + '</b><span class="val">' + a[1] + "</span></div></div>").join("") + "</div>", '<button class="btn btn-primary l block" data-a="lswapgo" data-id="' + it.id + '">' + ico("swap", "sm") + "Swap ingredient</button>"); };
@@ -1013,7 +1078,7 @@ function pickPlan(n) {
 RULES.wall = [[".pl", null, pickPlan], [".btn", null, buyDemo], [".skip", null, "<"], [".circ", null, "<"]];
 
 /* ---------- Planner : réservé à Premium ---------- */
-const upcoming = () => Object.keys(S.plan).filter(k => k >= dkey(today())).sort().reduce((a, k) => a.concat(Object.keys(S.plan[k]).map(s => ({ d: k, s, r: RID[S.plan[k][s]] }))), []);
+const upcoming = () => Object.keys(S.plan).filter(k => k >= dkey(today())).sort().reduce((a, k) => a.concat(asMeals(S.plan[k]).map(m => ({ d: k, s: m.s, r: RID[m.id] }))), []);
 /* Abonnement terminé alors qu'un plan existe : on invite à reprendre pour le réutiliser. */
 const lapsedPlan = () => !!S.hadPremium && upcoming().length > 0;
 ACT.planprem = () => go(lapsedPlan() ? "wall-back" : "wall", { why: "plan" }, { fade: true });
