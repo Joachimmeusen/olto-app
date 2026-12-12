@@ -1004,6 +1004,8 @@ const d = s => ' style="--d:' + s + 's"';
 const h1 = (t, cls) => '<h1 class="o2-h a-up ' + (cls || "") + '"' + d(.15) + ">" + t + "</h1>";
 const sub = t => '<p class="o2-sub a-up"' + d(.3) + ">" + t + "</p>";
 const obLogo = cls => { const l = DATA.logo || { box: "0 0 1 1", d: "" }; return '<svg class="' + cls + '" viewBox="' + l.box + '" aria-label="Olto"><path fill="currentColor" fill-rule="evenodd" d="' + l.d + '"/></svg>'; };
+/* le mot qui se remplit de bas en haut : exactement celui de l'ouverture (un seul dessin, un seul mouvement) */
+const obFilling = () => { const m = /<svg class="o-name"[\s\S]*?<\/svg>/.exec(SCREENS.open || ""); return m ? m[0].replace(/o-fill/g, "ob-filling") : obLogo(""); };
 const sqCard = (n, name, delay) => '<div class="o2-card a-pop"' + d(delay) + '><img src="' + pic(n) + '" alt="">' + (name ? "<b>" + name + "</b>" : "") + "</div>";
 
 /* le bas de page : une vague symétrique, le bouton rouge, rien d'autre */
@@ -1146,7 +1148,7 @@ V.ob18 = () => obScreen(18, "green", h1("Never forget<br>the groceries.", "xl") 
   obNote("Your grocery list is ready", "12 items for this week’s dinners.", .7) + obNote("Tonight: lemon chicken", "From your planner · 40 min.", 1.3) +
   '<p class="o2-sub a-up"' + d(1.8) + ">Your list and your plan, right on time.</p></div>", obDock("Turn on reminders", { second: "Not now" }));
 
-V.ob19 = () => obScreen(19, "pink", '<div class="o2-making"><div class="o2-write">' + obLogo("") + "</div>" + h1("Creating your<br>cook profile") +
+V.ob19 = () => obScreen(19, "pink", '<div class="o2-making"><div class="o2-filling">' + obFilling() + "</div>" + h1("Creating your<br>cook profile") +
   ["Matching your diet", "Filtering what you avoid", "Picking your first recipes"].map((l, n) => '<p class="a-up"' + d(.4 + n * .5) + '><i class="a-pop"' + d(1.1 + n * .75) + ">" + OBCHECK + "</i>" + l + "</p>").join("") + "</div>");
 
 V.ob20 = () => obScreen(20, "cream", h1("Everything’s<br>ready, " + esc(OBS().name || S.profile.name) + "!") + sub("Your first picks, chosen for you.") +
