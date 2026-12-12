@@ -331,20 +331,24 @@ function nextMeal() {
   return { d, day: late ? "tomorrow" : "today", slot: s || open.find(x => x !== "Snack"), r: s ? RID[p[s]] : null };
 }
 function nextCard() {
+  if (!S.premium) {
+    const back = lapsedPlan();
+    return '<section class="hs"><div class="sh">Up next</div><div class="tn nothing" data-a="planprem"><div class="body"><small>' + (back ? "Your plan is waiting" : "Premium") + "</small><b>" + (back ? "Pick up your week where you left it" : "Plan your week with Premium") + "</b><span>" + (back ? "Restart your subscription to use your plan again." : "Know what’s for dinner, every night.") + '</span><button class="btn btn-primary s">' + ico("lock", "sm") + (back ? "Get Premium again" : "Try Premium for free") + "</button></div></div></section>";
+  }
   const m = nextMeal(), slot = m.slot.toLowerCase();
   const body = m.r
     ? '<div class="tn" data-a="recipe" data-id="' + m.r.id + '">' + photo(m.r) + '<div class="body"><small>' + m.slot + " · " + m.day + "</small><b>" + esc(m.r.name) + "</b><span>" + ico("clock", "sm") + fmtMin(m.r.mins) + " · " + m.r.prot + ' g protein</span><button class="btn btn-primary s" data-a="cook" data-id="' + m.r.id + '">Start cooking</button></div></div>'
     : '<div class="tn nothing" data-a="planit" data-d="' + dkey(m.d) + '" data-s="' + m.slot + '"><div class="body"><small>Nothing planned</small><b>What’s for ' + slot + " " + (m.day === "today" ? "today" : "tomorrow") + '?</b><span>Pick a recipe and it shows up here.</span><button class="btn btn-primary s">Plan ' + slot + "</button></div></div>";
   return '<section class="hs"><div class="sh">Up next<a data-a="nav" data-v="planner">Open Planner</a></div>' + body + "</section>";
 }
-const catCards = () => '<div class="hrow bigcats">' + CATS.map(c => '<div class="bcat" data-a="go" data-v="category" data-p=\'{"c":"' + c + '"}\'>' + photo(catRecipe(c)) + "<b>" + c + "</b></div>").join("") + "</div>";
+const catCards = () => '<div class="hrow bigcats">' + CATS.map(c => '<div class="bcat" data-a="go" data-v="category" data-p=\'{"c":"' + c + '"}\'>' + photo(catRecipe(c)) + "<i>" + c + "</i></div>").join("") + "</div>";
 V.home = () => {
   const t = today();
   const date = DOWL[dow(t)] + " " + t.getDate() + " " + MON[t.getMonth()];
   const top = '<div class="topbar hello"><div><span class="t-small">' + date + '</span><h1 class="t-h1">Hello, ' + esc(S.profile.name) + '</h1></div><div class="tools"><button class="circ" data-a="go" data-v="saved" aria-label="Saved">' + ico("heart") + '</button><span class="av" data-a="go" data-v="me">' + esc(S.profile.name.charAt(0).toUpperCase()) + "</span></div></div>";
   const row = (title, list) => list.length ? '<section class="hs"><div class="sh">' + title + '<a data-a="nav" data-v="recipes">See all</a></div><div class="hrow bigrow">' + list.map(hcard).join("") + "</div></section>" : "";
   const savedL = Object.keys(S.saved).map(i => RID[i]);
-  return shell('<div class="home">' + top + nextCard() + (S.hideDrinks ? "" : drinksCard()) + '<section class="hs"><div class="sh">Categories<a data-a="nav" data-v="recipes">See all</a></div>' + catCards() + "</section>" +
+  return shell('<div class="home">' + top + nextCard() + (S.hideDrinks ? "" : drinksCard()) + '<section class="hs"><div class="sh">What do you fancy?<a data-a="nav" data-v="recipes">See all</a></div>' + catCards() + "</section>" +
     row("Quick dinners", RECIPES.filter(r => r.mins <= 30 && r.meal !== "Snacks" && r.meal !== "Dessert").slice(0, 8)) + row("High protein", RECIPES.filter(r => r.tags.indexOf("High protein") >= 0).slice(0, 8)) +
     row("Your saved recipes", savedL.slice(0, 8)) + row("Free to try", RECIPES.filter(r => r.free)) + row("Sweet things", RECIPES.filter(r => r.meal === "Dessert" || r.meal === "Snacks")) + "</div>", "Home");
 };
@@ -601,9 +605,10 @@ ACT.rstar = n => { UI.rate = +n.dataset.i; refresh(); };
 ACT.ratego = n => { const id = +n.dataset.id, s = UI.rate || 5, tx = (($("#rv") || {}).value || "").trim(); S.ratings[id] = s; if (tx) (S.reviews[id] = S.reviews[id] || []).unshift({ s, tx }); save(); UI.rate = 0; back(); toast("Thanks for your rating"); refresh(); };
 
 /* ---------- bascule de démo ---------- */
-ACT.premtoggle = () => { S.premium = !S.premium; save(); toast(S.premium ? "Demo: you are now Premium" : "Demo: you are now on the Free plan"); refresh(); };
+ACT.premtoggle = () => { if (S.premium) S.hadPremium = true; S.premium = !S.premium; if (S.premium) S.hadPremium = true; save(); toast(S.premium ? "Demo: you are now Premium" : "Demo: you are now on the Free plan"); refresh(); };
 HOOK.me = el => { const n = $(".idc .body b", el); if (n) n.textContent = S.profile.name; const m = $(".idc .body span", el); if (m) m.textContent = S.profile.email;
-  const mn = $(".main", el); if (mn) mn.insertAdjacentHTML("beforeend", '<div class="demo-box"><b>Demo controls</b><button class="btn btn-soft block" data-a="premtoggle">Plan now: ' + (S.premium ? "Premium" : "Free") + ". Tap to switch</button><button class=\"btn btn-soft block\" data-a=\"replayonb\">Replay the onboarding</button></div>"); };
+  const mn = $(".main", el); if (mn) mn.insertAdjacentHTML("beforeend", '<div class="demo-box"><b>Demo controls</b><button class="btn btn-soft block" data-a="premtoggle">Plan now: ' + (S.premium ? "Premium" : "Free") + ". Tap to switch</button><button class=\"btn btn-soft block\" data-a=\"replayonb\">Replay the onboarding</button><button class=\"btn btn-soft block\" data-a=\"newfree\">Become a brand-new free user</button></div>"); };
+ACT.newfree = () => { S.premium = S.hadPremium = false; save(); toast("Demo: new free account"); refresh(); };
 ACT.replayonb = () => { go("open", {}, { reset: true }); };
 
 /* ---------- Planner ---------- */
@@ -867,7 +872,7 @@ function obClick(t, top) {
   const b = t.closest(".btn,p.skip");
   if (!b) return;
   const tx = b.textContent.trim();
-  if (/free trial|Try Premium|Start my/i.test(tx)) { S.premium = true; save(); toast("Premium trial on (demo)"); return obNext(); }
+  if (/free trial|Try Premium|Start my/i.test(tx)) { S.premium = S.hadPremium = true; save(); toast("Premium trial on (demo)"); return obNext(); }
   if (/^Continue for free$/.test(tx)) { S.premium = false; save(); return obNext(); }
   if (/^Cook it now$/.test(tx)) return finishOnb("recipe", { id: 0, tab: "ing" });
   if (/^See all recipes$/.test(tx)) return finishOnb("recipes");
@@ -951,19 +956,36 @@ ACT.wall = n => {
   if (cur().v === "s:prem") stack.pop();
   go("wall", p, { fade: true });
 };
-ACT.toplan = n => { const id = +n.dataset.id; needPrem(id) ? go("s:prem", { id, why: "plan" }) : go("s:plan-add", { id }); };
+ACT.toplan = n => { const id = +n.dataset.id; if (S.premium) return go("s:plan-add", { id }); lapsedPlan() ? go("wall-back", {}, { fade: true }) : go("s:prem", { id, why: "plan" }); };
 function buyDemo() {
-  const p = cur().p || {}; S.premium = true; save();
+  const p = cur().p || {}; S.premium = S.hadPremium = true; save();
   if (p.why === "cook") go("cook", { id: +p.id, step: 0 }, { replace: true }); else back();
   toast("Premium trial on (demo)");
 }
 function pickPlan(n) {
   const all = $$(".pl", n.parentElement); all.forEach(x => { x.classList.toggle("on", x === n); const r = $(".radio", x); if (r) r.classList.toggle("on", x === n); });
   const year = all.indexOf(n) === 1, cta = $(".mqw .btn.black"), fine = $(".mqw .fine");
+  if (cur().v === "wall-back") return;
   if (cta) cta.lastChild.textContent = year ? "Start my 7-day free trial" : "Unlock everything";
   if (fine) fine.textContent = year ? "Then €49.99 a year. Cancel anytime before day 7 and you pay nothing." : "Charged today. Cancel anytime in the app.";
 }
 RULES.wall = [[".pl", null, pickPlan], [".btn", null, buyDemo], [".skip", null, "<"], [".circ", null, "<"]];
+
+/* ---------- Planner : réservé à Premium ---------- */
+const upcoming = () => Object.keys(S.plan).filter(k => k >= dkey(today())).sort().reduce((a, k) => a.concat(Object.keys(S.plan[k]).map(s => ({ d: k, s, r: RID[S.plan[k][s]] }))), []);
+/* Abonnement terminé alors qu'un plan existe : on invite à reprendre pour le réutiliser. */
+const lapsedPlan = () => !!S.hadPremium && upcoming().length > 0;
+ACT.planprem = () => lapsedPlan() ? go("wall-back", {}, { fade: true }) : go("s:prem", { why: "plan" });
+const paidPlanner = V.planner;
+V.planner = p => {
+  if (S.premium) return paidPlanner(p);
+  const back = lapsedPlan();
+  const kept = back ? '<p class="t-small">' + upcoming().length + ' meals are still saved.</p><div class="kept">' + upcoming().slice(0, 4).map(m => '<div class="row" data-a="planprem">' + photo(m.r) + '<div class="body"><b>' + esc(m.r.name) + '</b><span class="val">' + DOWL[dow(pdate(m.d))] + " · " + m.s + "</span></div>" + ico("lock", "sm") + "</div>").join("") + "</div>" : "";
+  const box = '<div class="unl grainbg"><span class="big-l">' + ico(back ? "lock" : "cal") + "</span><h3>" + (back ? "Your plan is waiting" : "Plan your week with Premium") + "</h3>" + checks(back ? ["Restart your subscription to use your plan again", "Nothing was deleted"] : ["Recipes on the days you cook", "The shopping list builds itself", "Send the week to your Smart list"]) + '<button class="btn l block" data-a="' + (back ? "wallback" : "wall") + '">' + (back ? "Get Premium again" : "Try Premium for free") + "</button></div>";
+  return shell(topbar("Planner") + box + kept, "Planner");
+};
+ACT.wallback = () => go("wall-back", {}, { fade: true });
+RULES["wall-back"] = RULES.wall;
 
 /* ---------- démarrage ---------- */
 window.__go = (v, p) => go(v, p || {});
