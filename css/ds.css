@@ -1659,3 +1659,6 @@ a.nd:hover{box-shadow:var(--e3);transform:translateY(-1px)}
 @keyframes o-up{to{transform:translateY(-190px)}}
 @keyframes o-in{from{opacity:0;transform:translateY(24px)}}
 @media (prefers-reduced-motion:reduce){.ob.opening *{animation-duration:.01s!important;animation-delay:0s!important}}
+/* nom sur la photo de catégorie (brand book) : blanc, en bas, sur un voile sombre */
+.cat::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(transparent 45%,rgba(0,0,0,.7));pointer-events:none}
+.cat i{z-index:2;inset-inline-start:12px;bottom:10px;background:transparent;border-radius:0;padding:0;color:#fff;font-family:var(--font-t);font-weight:700;font-size:14px}
