@@ -862,11 +862,14 @@ const dropItems = (keep, msg) => { const before = S.list; S.list = before.filter
 ACT.lclear = () => dropItems(i => !i.done, "Checked items removed");
 ACT.lclearall = () => dropItems(() => false, "List cleared");
 ACT.lshare = () => go("s:list-share");
-ACT.lswap = (n, e) => { e.stopPropagation(); UI.lsw = 0; go("s:list-swap", { id: n.dataset.id }); };
-V["s:list-swap"] = p => { const it = S.list.find(i => i.id === p.id), alts = altsFor(it.name), sel = UI.lsw || 0;
-  return sheet("Swap " + esc(it.name), '<p class="t-small" style="margin-top:-8px">Pick a substitute. It keeps the same quantity.</p><div class="list">' + alts.map((a, i) => '<div class="row" data-a="lswpick" data-i="' + i + '"><span class="radio' + (i === sel ? " on" : "") + '"></span><div class="body"><b>' + a[0] + '</b><span class="val">' + a[1] + "</span></div></div>").join("") + "</div>", '<button class="btn btn-primary l block" data-a="lswapgo" data-id="' + it.id + '">' + ico("swap", "sm") + "Swap ingredient</button>"); };
-ACT.lswpick = n => { UI.lsw = +n.dataset.i; refresh(); };
-ACT.lswapgo = n => { const it = S.list.find(i => i.id === n.dataset.id); it.name = altsFor(it.name)[UI.lsw || 0][0].toLowerCase(); save(); back(); toast("Swapped"); refresh(); };
+ACT.lswap = (n, e) => { e.stopPropagation(); UI.lsw = 0; UI.lswc = ""; go("s:list-swap", { id: n.dataset.id }); };
+/* Trois propositions, ou « Custom » : ce qu'on tape l'emporte sur la proposition cochée. */
+V["s:list-swap"] = p => { const it = S.list.find(i => i.id === p.id), alts = altsFor(it.name), own = UI.lswc || "", sel = own.trim() ? -1 : UI.lsw || 0;
+  const rows = alts.map((a, i) => '<div class="row" data-a="lswpick" data-i="' + i + '"><span class="radio' + (i === sel ? " on" : "") + '"></span><div class="body"><b>' + a[0] + '</b><span class="val">' + a[1] + "</span></div></div>").join("");
+  return sheet("Swap " + esc(it.name), '<p class="t-small" style="margin-top:-8px">Pick a substitute. It keeps the same quantity.</p><div class="list">' + rows + '</div><div class="field"><label for="lswc">Custom</label><input id="lswc" class="input" maxlength="40" autocomplete="off" placeholder="Type any ingredient" value="' + esc(own) + '"></div>', '<button class="btn btn-primary l block" data-a="lswapgo" data-id="' + it.id + '">' + ico("swap", "sm") + "Swap ingredient</button>"); };
+IN.lswc = el => { UI.lswc = el.value; refresh(); };
+ACT.lswpick = n => { UI.lsw = +n.dataset.i; UI.lswc = ""; const f = $("#lswc"); if (f) { f.value = ""; f.blur(); } refresh(); };
+ACT.lswapgo = n => { const it = S.list.find(i => i.id === n.dataset.id), own = (UI.lswc || "").trim(); it.name = (own || altsFor(it.name)[UI.lsw || 0][0]).toLowerCase(); save(); back(); toast("Swapped"); refresh(); };
 V["s:list-new"] = () => { const a = UI.lnew = UI.lnew || { aisle: "Produce" };
   return sheet("Add an item", '<div class="field"><label for="ln">Item</label><input id="ln" class="input" placeholder="e.g. Oat milk"></div><div class="field"><label for="lq">Quantity <span class="t-small">(optional)</span></label><input id="lq" class="input" placeholder="e.g. 2 packs"></div><div class="fgroup"><h4>Aisle</h4><div class="chips wrap">' + AISLES.map(x => '<span class="chip' + (a.aisle === x ? " on" : "") + '" data-a="lnaisle" data-t="' + x + '">' + x + "</span>").join("") + "</div></div>", btn("Add to list", "btn-primary", "", "lnadd"), true); };
 ACT.lnaisle = n => { UI.lnew.aisle = n.dataset.t; const keep = [($("#ln") || {}).value, ($("#lq") || {}).value]; refresh(); $("#ln").value = keep[0] || ""; $("#lq").value = keep[1] || ""; };
