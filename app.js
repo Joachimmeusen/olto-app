@@ -975,7 +975,7 @@ RULES.wall = [[".pl", null, pickPlan], [".btn", null, buyDemo], [".skip", null, 
 const upcoming = () => Object.keys(S.plan).filter(k => k >= dkey(today())).sort().reduce((a, k) => a.concat(Object.keys(S.plan[k]).map(s => ({ d: k, s, r: RID[S.plan[k][s]] }))), []);
 /* Abonnement terminé alors qu'un plan existe : on invite à reprendre pour le réutiliser. */
 const lapsedPlan = () => !!S.hadPremium && upcoming().length > 0;
-ACT.planprem = () => lapsedPlan() ? go("wall-back", {}, { fade: true }) : go("s:prem", { why: "plan" });
+ACT.planprem = () => go(lapsedPlan() ? "wall-back" : "wall", { why: "plan" }, { fade: true });
 const paidPlanner = V.planner;
 V.planner = p => {
   if (S.premium) return paidPlanner(p);
