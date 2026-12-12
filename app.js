@@ -60,6 +60,9 @@ function buildList(plan, dates, base) {
   return items;
 }
 if (!S || !S.plan) { S = null; S = seed(); save(); }
+/* Une version adaptée par l'IA est une recette à part, privée, reconstruite à partir de l'originale. */
+function addAdapted(a) { RID[a.id] = Object.assign({}, RID[a.from], a, { free: false, adapted: true }); }
+(S.adapted || []).forEach(addAdapted);
 Object.keys(S.plan).forEach(k => { S.plan[k] = asMeals(S.plan[k]); });
 const AISLES = ["Produce", "Dairy", "Meat and fish", "Pantry", "Bakery", "Other"];
 
@@ -72,7 +75,7 @@ function rcard(r) {
   const tag = (r.free ? '<span class="tag tag-free tl-top">Free</span>' : S.premium ? "" : '<span class="tag tag-prem tl-top">' + ico("lock", "sm", "width:12px;height:12px") + "Premium</span>") + '<span class="tag tag-src tl">' + (r.src === "jb" ? "Olto" : "Library") + "</span>";
   const heart = '<button class="circ ghost tr' + (isSaved(r.id) ? " on" : "") + '" data-a="heart" data-id="' + r.id + '" aria-label="Save recipe">' + ico("heart") + "</button>";
   return '<article class="rc" data-a="recipe" data-id="' + r.id + '"><div class="photo real" style="' + photoCss(r) + '"><span class="plate"></span>' + tag + heart + "</div><h3>" + esc(r.name) +
-    '</h3><div class="meta"><span>' + ico("clock") + fmtMin(r.mins) + "</span><span>" + ico("star") + '<b class="num" style="color:var(--ink)">' + r.rate + "</b> (" + r.votes + ')</span></div><div class="hl-row"><span class="hl t-bold num">' + r.prot + " g protein</span></div></article>";
+    '</h3><div class="meta"><span>' + ico("clock") + fmtMin(r.mins) + "</span><span>" + (r.adapted ? ico("spark") + "Your version" : ico("star") + '<b class="num" style="color:var(--ink)">' + r.rate + "</b> (" + r.votes + ")") + '</span></div><div class="hl-row"><span class="hl t-bold num">' + r.prot + " g protein</span></div></article>";
 }
 const grid = list => '<div class="grid">' + list.map(rcard).join("") + "</div>";
 const hcard = r => '<article class="hc" data-a="recipe" data-id="' + r.id + '">' + photo(r, r.free ? '<span class="tag tag-free tl-top">Free</span>' : "") + "<b>" + esc(r.name) + "</b><span>" + ico("clock", "sm") + fmtMin(r.mins) + " · " + r.prot + " g protein</span></article>";
@@ -258,11 +261,13 @@ ACT.go = n => { const p = n.dataset.p ? JSON.parse(n.dataset.p) : {}; if (n.data
 ACT.recipe = n => go("recipe", { id: +n.dataset.id, tab: "ing" });
 ACT.toastact = () => { if (toast.fn) toast.fn(); toastEl.className = ""; };
 toastEl.addEventListener("click", e => { if (e.target.closest("[data-a=toastact]")) ACT.toastact(); });
-ACT.heart = (n, e) => {
-  e.stopPropagation(); const id = +n.dataset.id;
-  if (isSaved(id)) { delete S.saved[id]; save(); toast("Removed from saved"); } else { S.saved[id] = []; save(); toast("Saved", { label: "Add to a collection", fn: () => go("s:collections", { id }) }); }
-  if (cur().v === "saved") refresh(); else $$('[data-a=heart][data-id="' + id + '"]').forEach(h => { h.classList.toggle("on", isSaved(id)); h.classList.remove("heart-pop"); void h.offsetWidth; h.classList.add("heart-pop"); });
-};
+/* Coeur : on enregistre tout de suite (il se remplit) et on propose les collections. Sans Premium : la fenêtre Premium. */
+function tapSave(id) {
+  if (!S.premium) return go("s:prem", { id, why: "save" });
+  if (!isSaved(id)) { S.saved[id] = []; save(); }
+  go("s:collections", { id });
+}
+ACT.heart = (n, e) => { e.stopPropagation(); tapSave(+n.dataset.id); };
 ACT.chip = n => { UI.chip[n.dataset.g] = +n.dataset.i; refresh(); };
 
 view.addEventListener("click", e => {
@@ -499,9 +504,10 @@ ACT.coll = n => { UI.coll = +n.dataset.i; refresh(); };
 V["s:collections"] = p => {
   const id = p.id, mem = S.saved[id] || [];
   const rows = S.colls.map((c, i) => { const ids = Object.keys(S.saved).filter(k => S.saved[k].indexOf(c) >= 0), r = RID[ids[0]] || RECIPES[(i * 3 + 1) % RECIPES.length], on = mem.indexOf(c) >= 0;
-    return '<div class="row" data-a="inColl" data-id="' + id + '" data-c="' + esc(c) + '">' + photo(r) + '<div class="body"><b>' + esc(c) + '</b><span class="val">' + ids.length + ' recipes</span></div><span class="check' + (on ? " on" : "") + '">' + (on ? ico("check", "sm") : "") + "</span></div>"; }).join("");
-  return sheet("Save to…", '<div class="cpick"><div class="row" style="min-height:64px" data-a="go" data-v="s:new-coll" data-p=\'{"id":' + id + '}\'><span class="lead">' + ico("plus") + '</span><div class="body"><b>New collection</b></div></div>' + rows + "</div>", btn("Done", "btn-primary", "", "back"));
+    return '<div class="row" data-a="inColl" data-id="' + id + '" data-c="' + esc(c) + '">' + photo(r) + '<div class="body"><b>' + esc(c) + '</b><span class="val">' + recipeCount(ids.length) + '</span></div><span class="check' + (on ? " on" : "") + '">' + (on ? ico("check", "sm") : "") + "</span></div>"; }).join("");
+  return sheet("Save to…", '<div class="cpick"><div class="row" style="min-height:64px" data-a="go" data-v="s:new-coll" data-p=\'{"id":' + id + '}\'><span class="lead">' + ico("plus") + '</span><div class="body"><b>New collection</b></div></div>' + rows + "</div>", btn("Done", "btn-primary", "", "back") + '<button class="btn btn-ghost block" data-a="unsave" data-id="' + id + '">Remove from saved</button>');
 };
+ACT.unsave = n => { delete S.saved[+n.dataset.id]; save(); back(); toast("Removed from saved"); };
 ACT.inColl = n => { const id = +n.dataset.id, c = n.dataset.c; if (!isSaved(id)) S.saved[id] = []; const a = S.saved[id], i = a.indexOf(c); i < 0 ? a.push(c) : a.splice(i, 1); save(); refresh(); };
 V["s:new-coll"] = p => sheet("New collection", '<div class="field"><label for="cn">Collection name</label><input id="cn" class="input" placeholder="Weeknight dinners"></div><p class="t-small">You can add recipes to it right after, or from any recipe.</p>', btn("Create collection", "btn-primary", "", "mkcoll").replace("<button", "<button data-id='" + (p.id == null ? "" : p.id) + "'"));
 ACT.mkcoll = n => { const v = ($("#cn").value || "").trim(); if (!v) return toast("Give it a name"); if (S.colls.indexOf(v) < 0) S.colls.push(v); if (n.dataset.id !== "") { const id = +n.dataset.id; if (!isSaved(id)) S.saved[id] = []; S.saved[id].push(v); } save(); back(); toast("Collection created"); refresh(); };
@@ -520,6 +526,8 @@ const REV = [["Tom", "#6fd6a3", "1 week ago", 5, "Swapped one ingredient with th
   ["Noah", "#6cc3ee", "1 month ago", 5, "Made it for friends on Saturday. Gone in minutes.", 12], ["Camille", "#ffab2e", "1 month ago", 4, "Great on a weeknight. I halved the quantities and it was just right.", 9], ["Eli", "#a9c957", "2 months ago", 5, "Simple, tasty, and not many dishes to wash.", 5]];
 function reviewsHtml(r) {
   const id = r.id, mine = S.reviews[id] || [], nNotes = Math.max(3, Math.round(r.votes / 7)) + mine.length, all = mine.map(m => ({ n: S.profile.name, c: "#ff86b6", d: "Just now", s: m.s, tx: m.tx, v: 0, me: 1 })).concat(REV.map((x, i) => ({ n: x[0], c: x[1], d: x[2], s: x[3], tx: x[4], v: x[5], k: i })));
+  const vk = x => id + "-" + (x.k == null ? "me" : x.k), score = x => x.v + (S.votes[vk(x)] || 0);
+  all.sort((a, b) => score(b) - score(a));
   const shown = UI.more === id ? all : all.slice(0, 3);
   const list = shown.map((x, i) => { const key = id + "-" + (x.k == null ? "me" : x.k), my = S.votes[key] || 0; return '<div class="rv vt"><div class="votes"><span class="' + (my === 1 ? "on" : "") + '" data-a="vote" data-k="' + key + '" data-d="1">' + ico("arr-up", "sm") + "</span><b>" + (x.v + (my === 1 ? 1 : my === -1 ? -1 : 0)) + '</b><span class="' + (my === -1 ? "on" : "") + '" data-a="vote" data-k="' + key + '" data-d="-1">' + ico("arr-dn", "sm") + '</span></div><div class="rvb"><div class="h"><span class="av" style="background:' + x.c + '">' + esc(x.n.charAt(0)) + "</span><div><b>" + esc(x.n) + "</b>" + (i === 0 && !x.me ? '<span class="tag tag-new" style="margin-inline-start:6px">Top review</span>' : "") + "<br><span>" + x.d + '</span></div><span class="rt" style="margin-inline-start:auto">' + stars(x.s) + "</span></div><p>" + esc(x.tx) + "</p></div></div>"; }).join("");
   const dist = [[5, 78], [4, 16], [3, 4], [2, 1], [1, 1]].map(d => "<div>" + d[0] + '<i style="--w:' + d[1] + '%"></i></div>').join("");
@@ -534,44 +542,52 @@ const nutSection = (r) => {
   const rows = [["Energy and macros", [["Calories", r.kcal + " kcal", Math.round(r.kcal / 20) + "%", ""], ["Protein", r.prot + " g", Math.round(r.prot / 0.5) + "%", ""], ["Carbohydrates", r.carbs + " g", Math.round(r.carbs / 2.6) + "%", ""], ["Sugars", v(9, " g"), pc(9, 90), "sub"], ["Fibre", v(6, " g"), pc(6, 25), "sub"], ["Fat", r.fat + " g", Math.round(r.fat / 0.7) + "%", ""], ["Saturated", v(7, " g"), pc(7, 20), "sub"]]],
     ["Minerals", [["Sodium", v(640, " mg"), pc(640, 2400), ""], ["Potassium", v(780, " mg"), pc(780, 2000), ""], ["Calcium", v(180, " mg"), pc(180, 800), ""], ["Iron", v(3.1, " mg"), pc(3.1, 14), ""]]],
     ["Vitamins", [["Vitamin A", v(210, " µg"), pc(210, 800), ""], ["Vitamin C", v(28, " mg"), pc(28, 80), ""], ["Vitamin D", v(0.4, " µg"), pc(0.4, 5), ""], ["Folate", v(64, " µg"), pc(64, 200), ""]]]];
-  return '<p class="t-small ctr">Per serving</p><div class="kpi">' + [["kcal", r.kcal], ["protein", r.prot + " g"], ["carbs", r.carbs + " g"], ["fat", r.fat + " g"]].map(a => "<span><b>" + a[1] + "</b>" + a[0] + "</span>").join("") + "</div>" +
-    rows.map(g => '<h4 class="nuth">' + g[0] + '</h4><div class="nut full">' + g[1].map(x => '<div class="r ' + x[3] + '"><span>' + x[0] + "</span><b>" + x[1] + "</b><em>" + x[2] + "</em></div>").join("") + "</div>").join("") + '<p class="t-small">% of an adult\'s daily reference intake. Values are estimates.</p>';
+  const head = '<p class="t-small ctr">Per serving</p><div class="kpi">' + [["kcal", r.kcal], ["protein", r.prot + " g"], ["carbs", r.carbs + " g"], ["fat", r.fat + " g"]].map(a => "<span><b>" + a[1] + "</b>" + a[0] + "</span>").join("") + "</div>";
+  const full = rows.map(g => '<h4 class="nuth">' + g[0] + '</h4><div class="nut full">' + g[1].map(x => '<div class="r ' + x[3] + '"><span>' + x[0] + "</span><b>" + x[1] + "</b><em>" + x[2] + "</em></div>").join("") + "</div>").join("") + '<p class="t-small">% of an adult\'s daily reference intake. Values are estimates.</p>';
+  /* sans Premium : les macros restent lisibles, le détail est flouté sous l'offre nutrition */
+  return S.premium ? head + full : head + '<div class="behind">' + full + "</div>" + nutBox(r.id);
 };
 V.recipe = p => {
   const r = RID[p.id], tab = p.tab || "ing", id = r.id, mine = S.mine[id], ings = ingList(r), sv = serv(id), locked = needPrem(id);
   let content;
   if (tab === "ing") {
     content = '<div class="ictl"><span class="stepper"><i data-a="serv" data-d="-1">−</i><b>' + sv + '</b> servings<i data-a="serv" data-d="1">+</i></span><span class="useg"><span class="' + (S.units === "us" ? "" : "on") + '" data-a="units" data-u="metric">Metric</span><span class="' + (S.units === "us" ? "on" : "") + '" data-a="units" data-u="us">US</span></span></div>' +
+      (r.adapted ? '<p class="t-small">' + ico("spark", "sm") + ' Adapted from <a data-a="recipe" data-id="' + r.from + '" style="text-decoration:underline">' + esc(RID[r.from].name) + "</a></p>" : "") +
       (mine ? '<p class="t-small" style="display:flex;justify-content:space-between;align-items:center"><span>' + ico("spark", "sm") + " Your version · " + esc(mine.label) + '</span><a data-a="resetmine" style="text-decoration:underline">Back to original</a></p>' : "") +
       '<div class="ing">' + ings.map((g, i) => "<div><b>" + qty(g, id) + "</b><span>" + esc(g.name) + '</span><i class="sw" data-a="swapi" data-i="' + i + '">' + ico("swap", "sm") + "</i></div>").join("") + '</div><button class="btn btn-soft block" data-a="go" data-v="s:list-add" data-p=\'{"id":' + id + "}'>" + ico("cart", "sm") + "Smart list</button>";
   } else if (tab === "mth") {
     content = '<div class="cookc"><i>' + ico("hat") + "</i><div><b>Cooking mode</b><span>One step per screen, screen stays on.</span></div><button class=\"btn btn-primary s\" data-a=\"cook\" data-id=\"" + id + '">Start</button></div>' + r.steps.map((t, i) => '<div class="stp"><h4>Step ' + (i + 1) + ".</h4><p>" + esc(t) + "</p></div>").join("");
   } else content = nutSection(r);
-  if (locked) content = lockedContent(r, tab, content);
+  if (locked && tab !== "nut") content = lockedContent(r, tab, content);
   const tabs = '<div class="mtabs">' + [["ing", "Ingredients"], ["mth", "Instructions"], ["nut", "Nutrition"]].map(t => '<span class="' + (t[0] === tab ? "on" : "") + '" data-a="rtab" data-t="' + t[0] + '">' + t[1] + "</span>").join("") + "</div>";
   const hero = '<div class="mhr">' + photo(r) + '<span class="circ l" data-a="back">' + ico("chev-l") + "</span>" + (r.free ? '<span class="tag tag-free hbadge">Free</span>' : "") + (locked ? '<span class="circ hbadge" aria-label="Premium">' + ico("lock", "sm") + "</span>" : "") + '<span class="circ r" data-a="go" data-v="s:share" data-p=\'{"id":' + id + "}'>" + ico("share") + '</span>' + (locked ? '<div class="hunl"><b>Unlock this recipe</b><button class="btn l block" data-a="wall">Try Premium for free</button></div>' : '<span class="bplay" data-a="go" data-v="video" aria-label="Play video">' + ico("play") + "</span>") + "</div>";
   const notes = Math.max(3, Math.round(r.votes / 7)) + (S.reviews[id] || []).length;
-  const info = '<h1 class="t-h1 ctr">' + esc(r.name) + '</h1><div class="meta2"><span class="by"><i>O</i><b>' + (r.src === "jb" ? "Olto" : "Library") + "</b></span><span>" + ico("star", "sm") + "<b>" + r.rate + "</b></span><span>" + ico("edit", "sm") + "<b>" + notes + ' notes</b></span></div><p class="desc">' + esc(r.desc) + '</p><div class="facts ctr"><div class="fact"><i style="background:#ffe3ee">' + ico("timer") + "</i><span>Time<b>" + fmtMin(r.mins) + '</b></span></div><div class="fact"><i style="background:#fdf0c4">' + ico("gift") + "</i><span>Budget<b>" + budget(r) + '</b></span></div><div class="fact"><i style="background:#dcf5ea">' + ico("user") + "</i><span>Serves<b>" + sv + "</b></span></div></div>" +
-    '<div class="three"><button class="btn ' + (isSaved(id) ? "btn-soft" : "btn-primary") + '" data-a="savebtn" data-id="' + id + '">' + ico("heart", "sm") + (isSaved(id) ? "Saved" : "Save") + '</button><button class="btn line" data-a="toplan" data-id="' + id + '">' + ico("cal", "sm") + 'Add to plan</button><button class="btn line" data-a="go" data-v="s:ai" data-p=\'{"id":' + id + "}'>" + ico("spark", "sm") + "Adapt with AI</button></div>";
-  const similar = RECIPES.filter(x => x.id !== id && (x.cat === r.cat || x.meal === r.meal)).slice(0, 5);
-  return shell('<div class="mrd">' + hero + '<div class="minfo">' + info + "<hr>" + tabs + content + reviewsHtml(r) + (S.premium ? "" : promoCard()) + '<div class="sh">You might also like</div><div class="hscroll">' + similar.map(rcard).join("") + "</div>" + (S.premium ? "" : lovedCards()) + "</div></div>", "Recipes");
+  const info = '<h1 class="t-h1 ctr">' + esc(r.name) + '</h1><div class="meta2"><span class="by"><i>O</i><b>' + (r.src === "jb" ? "Olto" : "Library") + "</b></span>" + (r.adapted ? "<span>" + ico("spark", "sm") + "<b>Your version</b></span>" : "<span>" + ico("star", "sm") + "<b>" + r.rate + "</b></span><span>" + ico("edit", "sm") + "<b>" + notes + " notes</b></span>") + '</div><p class="desc">' + esc(r.desc) + '</p><div class="facts ctr"><div class="fact"><i style="background:#ffe3ee">' + ico("timer") + "</i><span>Time<b>" + fmtMin(r.mins) + '</b></span></div><div class="fact"><i style="background:#fdf0c4">' + ico("gift") + "</i><span>Budget<b>" + budget(r) + '</b></span></div><div class="fact"><i style="background:#dcf5ea">' + ico("user") + "</i><span>Serves<b>" + sv + "</b></span></div></div>" +
+    '<div class="three"><button class="btn ' + (isSaved(id) ? "btn-soft on" : "btn-primary") + '" data-a="savebtn" data-id="' + id + '">' + ico("heart", "sm") + (isSaved(id) ? "Saved" : "Save") + '</button><button class="btn line" data-a="toplan" data-id="' + id + '">' + ico("cal", "sm") + 'Add to plan</button><button class="btn line" data-a="go" data-v="s:ai" data-p=\'{"id":' + id + "}'>" + ico("spark", "sm") + "Adapt with AI</button></div>";
+  /* les plus proches d'abord, puis de quoi toujours avoir à faire défiler */
+  const near = x => x.cat === r.cat || x.meal === r.meal, similar = RECIPES.filter(x => x.id !== id && x.id !== r.from).sort((a, b) => near(b) - near(a)).slice(0, 6);
+  return shell('<div class="mrd">' + hero + '<div class="minfo">' + info + "<hr>" + tabs + content + (r.adapted ? "" : reviewsHtml(r)) + (S.premium ? "" : promoCard()) + '<section class="home"><section class="hs"><div class="sh">You might also like</div><div class="hrow bigrow">' + similar.map(hcard).join("") + "</div></section></section>" + (S.premium ? "" : lovedCards()) + "</div></div>", "Recipes");
 };
-ACT.rtab = n => { const p = cur().p; p.tab = n.dataset.t; refresh(); if (p.tab === "nut" && needPrem(p.id)) go("s:prem", { id: p.id, why: "nut" }); };
+/* changer d'onglet ne déplace jamais la page */
+ACT.rtab = n => { const m = mainEl(), y = m ? m.scrollTop : 0; cur().p.tab = n.dataset.t; refresh(); if (m) m.scrollTop = y; };
 ACT.serv = n => { const id = cur().p.id; S.serv[id] = Math.max(1, Math.min(12, serv(id) + +n.dataset.d)); save(); refresh(); };
 ACT.units = n => { S.units = n.dataset.u; save(); refresh(); };
 ACT.resetmine = () => { delete S.mine[cur().p.id]; save(); toast("Back to the original"); refresh(); };
-ACT.savebtn = n => { const id = +n.dataset.id; if (isSaved(id)) { go("s:collections", { id }); } else { S.saved[id] = []; save(); toast("Saved", { label: "Add to a collection", fn: () => go("s:collections", { id }) }); refresh(); } };
+ACT.savebtn = n => tapSave(+n.dataset.id);
 
 /* ---------- feuilles de la fiche ---------- */
 V["s:plan-add"] = p => {
-  const m = monday(today()), sel = UI.padd = UI.padd && UI.padd.id === p.id ? UI.padd : { id: p.id, d: dkey(today()), m: "Dinner" };
-  const days = Array.from({ length: 14 }, (_, i) => addDays(m, i)).filter(d => d >= today()).slice(0, 7).map(d => '<span class="' + (dkey(d) === sel.d ? "on" : "") + '" data-a="padd" data-d="' + dkey(d) + '">' + DOW[dow(d)] + "<b>" + d.getDate() + "</b></span>").join("");
-  const meals = slotNames().map(x => '<span class="' + (x === sel.m ? "on" : "") + '" data-a="padd" data-m="' + esc(x) + '">' + esc(x) + "</span>").join("");
-  const d = pdate(sel.d);
-  return sheet("Add to Planner", '<div class="fgroup"><h4>Day</h4><div class="days">' + days + '</div></div><div class="fgroup"><h4>Meal</h4><div class="meals">' + meals + "</div></div>", btn("Add to " + DOWL[dow(d)] + " " + esc(sel.m.toLowerCase()), "btn-primary", "", "paddgo"));
+  const tk = dkey(today()), sel = UI.padd = UI.padd && UI.padd.id === p.id ? UI.padd : { id: p.id, d: tk, m: "Dinner", mv: 0 };
+  const base = new Date(today().getFullYear(), today().getMonth() + sel.mv, 1);
+  const cal = monthCal(base, d => { const k = dkey(d); return k === sel.d ? "pick" : k < tk ? "dis" : k === tk ? "today" : ""; }, "padd", "paddm");
+  const meals = slotNames().map(x => '<span class="' + (x === sel.m ? "on" : "") + '" data-a="paddmeal" data-t="' + esc(x) + '">' + esc(x) + "</span>").join("") + '<span data-a="paddown" data-id="' + p.id + '">+ Custom</span>';
+  return sheet("Add to Planner", cal + '<div class="fgroup"><h4>Meal</h4><div class="meals">' + meals + "</div></div>", btn("Add · " + lbl(sel.d) + ", " + esc(sel.m.toLowerCase()), "btn-primary", "", "paddgo"), true);
 };
-ACT.padd = n => { if (n.dataset.d) UI.padd.d = n.dataset.d; if (n.dataset.m) UI.padd.m = n.dataset.m; refresh(); };
-ACT.paddgo = () => { const s = UI.padd, d = pdate(s.d); planAdd(s.d, s.m, s.id); save(); back(); toast("Added to " + DOWL[dow(d)] + " " + esc(s.m.toLowerCase()), { label: "Open Planner", fn: () => { UI.pday = s.d; go("planner", {}, { reset: true }); } }); };
+ACT.padd = n => { if (n.dataset.d < dkey(today())) return toast("Pick today or a later day"); UI.padd.d = n.dataset.d; refresh(); };
+ACT.paddm = n => { UI.padd.mv = Math.max(0, UI.padd.mv + +n.dataset.m); refresh(); };
+ACT.paddmeal = n => { UI.padd.m = n.dataset.t; refresh(); };
+ACT.paddown = n => { UI.own = { name: "", like: "Snack" }; go("s:pl-own", { from: "padd", id: +n.dataset.id }, { swap: true }); };
+ACT.paddgo = () => { const s = UI.padd; planAdd(s.d, s.m, s.id); save(); back(); toast("Added to " + lbl(s.d), { label: "Open Planner", fn: () => { UI.pday = s.d; go("planner", {}, { reset: true }); } }); };
 V["s:list-add"] = p => {
   if (UI.lFor !== p.id) { UI.lFor = p.id; UI.lOff = {}; }
   const r = RID[p.id], ings = ingList(r), off = UI.lOff;
@@ -589,7 +605,7 @@ const ALT = [[/cream|milk|yogurt|yoghurt/, [["Coconut cream", "Vegan · same tex
   [/chicken/, [["Chicken breast", "Leaner"], ["Turkey thighs", "Similar bite"], ["Firm tofu", "Vegetarian"]]], [/salmon|trout|cod/, [["Trout", "Similar taste"], ["Cod", "Milder · leaner"], ["Chickpeas", "Vegan"]]], [/pasta|macaroni|pappardelle|noodles|soba/, [["Gluten-free pasta", "Same bite"], ["Wholewheat pasta", "More fibre"], ["Rice noodles", "Lighter"]]],
   [/cheese|cheddar|parmesan|mozzarella|burrata|halloumi/, [["Vegan cheese", "Dairy-free"], ["Feta", "Saltier"], ["Nutritional yeast", "Vegan · cheesy"]]], [/egg/, [["Flax eggs", "Vegan"], ["Tofu scramble", "Plant protein"], ["Aquafaba", "Light and fluffy"]]], [/flour/, [["Gluten-free flour", "Gluten-free"], ["Wholewheat flour", "More fibre"], ["Oat flour", "Softer"]]]];
 const altsFor = name => { const a = ALT.find(x => x[0].test(name.toLowerCase())); return a ? a[1] : [["Something similar", "Closest match"], ["A lighter option", "Fewer calories"], ["A cheaper option", "Budget friendly"]]; };
-ACT.swapi = n => go("s:swap", { id: cur().p.id, i: +n.dataset.i });
+ACT.swapi = n => { const id = cur().p.id; S.premium ? go("s:swap", { id, i: +n.dataset.i }) : go("s:prem", { id, why: "swap" }); };
 V["s:swap"] = p => {
   const r = RID[p.id], g = ingList(r)[p.i], alts = altsFor(g.name), sel = UI.swapSel != null && UI.swapFor === p.i ? UI.swapSel : 0;
   const rows = alts.map((a, i) => '<div class="row" data-a="swpick" data-i="' + i + '" data-f="' + p.i + '"><span class="radio' + (i === sel ? " on" : "") + '"></span><div class="body"><b>' + a[0] + '</b><span class="val">' + a[1] + "</span></div></div>").join("");
@@ -635,7 +651,16 @@ V["ai-result"] = p => {
     '<div style="margin-top:auto;display:grid;gap:8px"><button class="btn btn-primary l block" data-a="aisave">Save my version</button><button class="btn btn-ghost block" data-a="aiagain">Try another change</button></div></div></main>' + navHtml("Recipes") + "</div>";
 };
 ACT.aiorig = n => { UI.aiOrig = n.dataset.o === "1"; refresh(); };
-ACT.aisave = () => { const p = cur().p; S.mine[p.id] = { ing: p.ing.map(x => ({ n: x.n, u: x.u, name: x.name, aisle: x.aisle })), label: p.label }; if (!isSaved(p.id)) S.saved[p.id] = []; save(); UI.aiOrig = false; toast("Saved as your version"); stack.pop(); render.same = true; go("recipe", { id: p.id, tab: "ing" }, { replace: true }); };
+ACT.aisave = () => {
+  const p = cur().p, r = RID[p.id], from = r.from != null ? r.from : r.id, id = 1000 + (S.adapted || []).length;
+  const tags = { "make it vegan": "vegan", "more protein": "high protein", "faster": "faster", "for 2 people": "for 2", "dairy-free": "dairy-free", "gluten-free": "gluten-free" };
+  const what = p.label.split(", ").map(t => tags[t]).filter(Boolean).join(", ") || "my version";
+  const a = { id, from, name: RID[from].name + " (" + what + ")", ing: p.ing.map(x => ({ n: x.n, u: x.u, name: x.name, aisle: x.aisle })), kcal: p.kcal, prot: p.prot, mins: p.faster ? Math.round(r.mins * .7) : r.mins };
+  S.adapted = (S.adapted || []).concat(a); addAdapted(a);
+  if (S.colls.indexOf("Adaptations") < 0) S.colls.push("Adaptations");
+  if (S.serv[r.id]) S.serv[id] = S.serv[r.id];
+  S.saved[id] = ["Adaptations"]; save(); UI.aiOrig = false; toast("Saved to Adaptations"); go("recipe", { id, tab: "ing" }, { replace: true });
+};
 ACT.aiagain = () => { const p = cur().p; stack.pop(); go("s:ai", { id: p.id }); };
 
 /* ---------- partager, noter ---------- */
@@ -721,7 +746,8 @@ ACT.ownadd = () => {
   const typed = UI.own.name.trim(); if (!typed) return toast("Give your meal a name");
   const name = slotNames().find(s => s.toLowerCase() === typed.toLowerCase()) || typed;
   if (slotNames().indexOf(name) < 0) { S.myMeals = (S.myMeals || []).concat({ n: name, like: UI.own.like }); save(); }
-  const d = cur().p.d; if (d) return openPick(d, name);
+  const p = cur().p; if (p.from === "padd") { UI.padd.m = name; return go("s:plan-add", { id: p.id }, { swap: true }); }
+  const d = p.d; if (d) return openPick(d, name);
   if (UI.gen.meals.indexOf(name) < 0) UI.gen.meals.push(name); back();
 };
 function pickList() {
@@ -1045,8 +1071,8 @@ function lockedContent(r, tab, open) {
     return ctl + '<div class="lockl">' + ingList(r).map(g => '<div><i class="lk0">' + ico("lock", "sm") + "</i><span>" + esc(g.name) + "</span><u></u></div>").join("") + "</div>" + unlockBox();
   }
   if (tab === "mth") return '<div class="cookc"><i>' + ico("hat") + '</i><div><b>Cooking mode</b><span>One step per screen, screen stays on.</span></div><button class="btn btn-primary s" data-a="cook" data-id="' + r.id + '">Start</button></div><div class="stp faded"><h4>Step 1.</h4><p>' + esc(r.steps[0]) + "</p></div>" + unlockBox();
-  return '<div class="behind">' + open + "</div>" + unlockBox();
 }
+const nutBox = id => '<div class="unl grainbg"><span class="big-l">' + ico(PREM.nut[0]) + "</span><h3>" + PREM.nut[1] + "</h3>" + checks(PREM.nut[2]) + '<button class="btn l block" data-a="wall" data-why="nut" data-id="' + id + '">Try Premium for free</button></div>';
 const promoCard = () => '<div class="promo grainbg"><h3>Cook with everything</h3>' + checks(["5,000 recipes", "Planner and Smart list", "Save and organise your favourites"]) + '<div class="ph3">' + [8, 6, 9].map(i => photo(RECIPES[i])).join("") + '</div><button class="btn block" data-a="wall">Try Premium for free</button></div>';
 const lovedCards = () => '<div class="sh">Loved by home cooks</div><div class="hscroll quotes">' + [["Dinner is decided before I get home. The list does the rest.", "Camille"], ["The swaps saved me so many trips to the shop.", "Noah"]].map(q => '<div><span class="rt">' + stars(5) + "</span><p>" + q[0] + "</p><b>" + q[1] + "</b></div>").join("") + "</div>";
 
@@ -1054,7 +1080,9 @@ const PREM = {
   cook: ["timer", "Cook hands-free", ["Cooking mode with timers", "Ingredients at a glance", "Screen stays awake"]],
   ai: ["spark", "Adapt any recipe with AI", ["Unlimited AI adaptations", "Save your own version", "Works on all 5,000 recipes"]],
   plan: ["cal", "Plan your week", ["Drag recipes into the week", "Auto shopping list", "Send the week to your Smart list"]],
-  nut: ["hat", "Get the full nutrition", ["Macros, vitamins and minerals", "Values update with every swap", "Unlimited recipe access"]]
+  nut: ["hat", "Get the full nutrition", ["Macros, vitamins and minerals", "Values update with every swap", "Unlimited recipe access"]],
+  save: ["heart", "Save your favourites", ["Keep every recipe you love", "Organise them in collections", "Find them again in seconds"]],
+  swap: ["swap", "Swap any ingredient", ["Substitutes that fit the dish", "The quantities stay right", "Save your own version"]]
 };
 V["s:prem"] = p => {
   const x = PREM[p.why], r = RID[p.id];
@@ -1065,7 +1093,7 @@ ACT.wall = n => {
   if (cur().v === "s:prem") stack.pop();
   go("wall", p, { fade: true });
 };
-ACT.toplan = n => { const id = +n.dataset.id; if (S.premium) return go("s:plan-add", { id }); lapsedPlan() ? go("wall-back", {}, { fade: true }) : go("s:prem", { id, why: "plan" }); };
+ACT.toplan = n => { const id = +n.dataset.id; if (S.premium) { UI.padd = null; return go("s:plan-add", { id }); } lapsedPlan() ? go("wall-back", {}, { fade: true }) : go("s:prem", { id, why: "plan" }); };
 function buyDemo() {
   const p = cur().p || {}; S.premium = S.hadPremium = true; save();
   if (p.why === "cook") go("cook", { id: +p.id, step: 0 }, { replace: true }); else back();
